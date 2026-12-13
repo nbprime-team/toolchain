@@ -20,3 +20,6 @@ armtc-tools/
 # unifont 生成物（由 fontgen.py 从 .hex 生成）
 sdk/src/unifont/unifont_font.c
 sdk/src/unifont/unifont_font.h
+
+# 宿主自检的构建产物（可再生产）
+sdk/build/

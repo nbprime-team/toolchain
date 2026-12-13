@@ -1,4 +1,5 @@
 # toolchain
+> 写应用请直接看 [`GUIDE.md`](GUIDE.md)。
 
 > ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash**（LCD 已人工审查）
 

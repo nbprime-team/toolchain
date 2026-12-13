@@ -23,7 +23,8 @@
 #include "hp_input_svc.h"
 
 /* firmware 的 get_event API slot，PureDOOM port 打的同一个 */
-#define HP_FW_EVENT_SLOT 0x307fbfa0u
+#include "hp_fwtable.h"
+#define HP_FW_EVENT_SLOT HP_FW_EVENT_SLOT
 
 /* 共享 state；main.py 通过 magic 找到它（见 hp_input_svc.h）。
  * hook_fn 会得到一个 R_ARM_RELATIVE 重定位，由 ELF loader 修正为 hook

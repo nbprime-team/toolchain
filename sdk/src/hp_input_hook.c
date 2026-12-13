@@ -1,7 +1,8 @@
 /* AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查） */
 #include "hp_input_hook.h"
 
-#define HP_EVENT_SLOT 0x307FBFA0u
+#include "hp_fwtable.h"
+#define HP_EVENT_SLOT HP_FW_EVENT_SLOT
 
 extern void prime_privileged_memcpy(void *dst, const void *src, unsigned n);
 extern int  prime_sys_get_event(void *ev);

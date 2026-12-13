@@ -1,0 +1,196 @@
+# main.py -- the loader stub.  Every nbapp application ships this identical
+# file; the build copies it in so nobody has to write loader code.
+#
+# It does exactly four things: take one block from the firmware, copy the
+# image into it, rebase the words the build marked, and jump to the entry
+# point with no arguments.  Then it restores what it took.
+#
+# There is no logic here that belongs to an application, and there must never
+# be: anything an app needs is in the SDK.
+import uio
+import ustruct as struct
+
+APP     = "print"
+IMAGE   = "print.nso"
+ARENA   = 49152
+
+# Firmware layout comes from sdk/include/hp_fwtable.h at build time -- the
+# numbers are not typed here, so there is one source of truth for the SDK, the
+# loader and the tools.
+FW_BASE    = 0x30600000
+FW_TABLE   = 0x1FBCAC
+FW_STRIDE  = 12
+FW_ID_MIN  = 0x10000
+
+def stub(ident):
+    return FW_BASE + FW_TABLE + FW_STRIDE * (ident - FW_ID_MIN)
+
+MALLOC = stub(0x10037)
+FREE   = stub(0x1003A)
+
+BOOT_MAGIC = 0x4E424150   # 'NBAP'
+MAGIC      = 0x314C424E   # 'NBL1'
+
+dbg = uio.FileIO("debug")
+
+
+def wr(addr, val):
+    dbg.write(struct.pack("<III", 1, addr, val & 0xFFFFFFFF))
+
+
+def rd(addr, n):
+    dbg.write(struct.pack("<III", 0, addr, 0))
+    return dbg.read(n)
+
+
+def word(addr):
+    return struct.unpack("<I", rd(addr, 4))[0]
+
+
+def call(fn, *args):
+    buf = bytearray(12 + 4 * len(args))
+    struct.pack_into("<III", buf, 0, 2, fn, len(args))
+    for i, v in enumerate(args):
+        struct.pack_into("<I", buf, 12 + 4 * i, v & 0xFFFFFFFF)
+    dbg.write(buf)
+    return struct.unpack_from("<I", buf, 0)[0]
+
+
+def wrb(addr, data):
+    buf = bytearray(data)
+    while len(buf) % 4:
+        buf.append(0)
+    for i in range(0, len(buf), 4):
+        wr(addr + i, struct.unpack("<I", buf[i:i + 4])[0])
+
+
+def read_file(path):
+    f = uio.FileIO(path, "rb")
+    out = bytearray()
+    while True:
+        chunk = f.read(512)
+        if not chunk:
+            break
+        out.extend(chunk)
+    f.close()
+    return out
+
+
+CLEAN_LINE   = 0x3007E824
+DRAIN        = 0x3007E854
+INVALIDATE_I = 0x3007E7E4
+
+
+def word_at(addr):
+    return struct.unpack("<I", rd(addr, 4))[0]
+
+
+def cache_api_ok():
+    """Verify the cache functions before calling them.
+
+    They live in the OS ROM half of the firmware and are reached by absolute
+    address.  If the bytes are not what we expect, we skip the flush instead of
+    calling into whatever is there -- on a different build that could be an
+    infinite loop, and in an emulator it is unmapped zeros.
+    """
+    try:
+        if word_at(CLEAN_LINE) != 0xEE070F3A:          # mcr p15,0,r0,c7,c10,1  (MVA 形式：按地址清一行)
+            return False
+        if word_at(DRAIN + 4) != 0xEE070F9A:           # ... c7,c10,4
+            return False
+        if word_at(INVALIDATE_I + 4) != 0xEE070F15:    # ... c7,c5,0
+            return False
+    except Exception:
+        return False
+    return True
+
+
+def flush_code(addr, size):
+    if not cache_api_ok():
+        print("[loader] cache functions not recognised; skipping flush")
+        return
+    for a in range(addr, addr + size, 32):
+        call(CLEAN_LINE, a)
+    call(DRAIN)
+    call(INVALIDATE_I)
+
+
+def fail(msg):
+    print("[loader] " + msg)
+
+
+def main():
+    try:
+        img = read_file(IMAGE)
+    except OSError:
+        fail("cannot open " + IMAGE)
+        return
+
+    if len(img) < 32:
+        fail(IMAGE + " is not a container")
+        return
+    hdr = struct.unpack("<IHHIIIIII", bytearray(img[0:32]))
+    if hdr[0] != MAGIC:
+        fail("bad container magic")
+        return
+    code_size, entry_off, nrel = hdr[4], hdr[5], hdr[6]
+    bss_off, bss_size = hdr[7], hdr[8]
+    base_rel = 32
+    code = img[base_rel + 4 * nrel:]
+    if len(code) != code_size:
+        fail("container says %d bytes, found %d" % (code_size, len(code)))
+        return
+
+    # .bss is NOBITS: not in the image, but the image needs room for it.  It
+    # may also start after a padding gap, so the extent is the larger of the
+    # two ends -- not code_size + bss_size, which under-allocates by the gap.
+    end = code_size
+    if bss_size and bss_off + bss_size > end:
+        end = bss_off + bss_size
+    blk = call(MALLOC, (end + 3) & ~3)
+    if not blk:
+        fail("out of memory")
+        return
+    appdir_buf = call(MALLOC, 96)
+    if not appdir_buf:
+        call(FREE, blk)
+        fail("out of memory")
+        return
+
+    wrb(blk, code)
+
+    # .bss is not in the image; zero it so uninitialised globals start at 0
+    for off in range(0, bss_size, 4):
+        wr(blk + bss_off + off, 0)
+
+    # rebase: the loader adds where the image actually landed
+    for i in range(nrel):
+        off = struct.unpack("<I", img[base_rel + 4 * i:base_rel + 4 * i + 4])[0]
+        wr(blk + off, (word(blk + off) + blk) & 0xFFFFFFFF)
+
+    wrb(appdir_buf, ("C:\\DATA\\" + APP + ".hpappdir").encode() + b"\x00")
+    wrb(blk, struct.pack("<IIII", BOOT_MAGIC, appdir_buf, 0, ARENA))
+
+    # Flush the caches over the freshly written image BEFORE entering it: the
+    # heap reuses addresses between launches, and a stale instruction-cache line
+    # means we would run the previous occupant's code.  Same ritual PrimeONS
+    # performs, and the reason it never shows "works sometimes".
+    flush_code(blk, (end + 3) & ~3)
+
+    print("[loader] %s: %d B at 0x%08X, %d reloc(s)" % (APP, code_size, blk, nrel))
+    rc = call(blk + entry_off)
+    print("[loader] %s returned %d" % (APP, rc))
+
+    call(FREE, appdir_buf)
+
+    # The runtime may report that the firmware could still be executing inside
+    # the image (an event callback that had not returned yet).  Freeing it then
+    # is a machine restart; keeping one block for this session is not.
+    flags = word(blk + 16)
+    if flags & 1:
+        print("[loader] image kept: firmware may still be inside it")
+    else:
+        call(FREE, blk)
+
+
+main()
