@@ -44,17 +44,21 @@
 | `nb-pkg/nb_pkg/*.py` | 包管理器 | 12 个单测 + 手工部署 |
 | `nb-pkg/tests/*.py` | 上述单测 | 12/12 通过 |
 
-### C. 低风险：文档与脚本（D3）
+### C. 文档：**已由 LCD 人工审查**
 
-`toolchain/{README,GUIDE,WORKSPACE,VERSIONS}.md`、`toolchain/sdk/README.md`、
-`toolchain/sdk/docs/*`（ABI、版本、常见错误、固件服务/签名、风格）、
-`nb-package-index/{README,PACKAGES,REPO_LAYOUT}.md`、`nb-pkg/README.md`、
-`nb-markdown/{README,port/PORTING}.md`、`nb-freetype/README.md`、
-`nb-manager/README.md`、`primeshim/NOTES-fidelity.md`、各 README、
-`nb-package-index/scripts/*`。
+文档已全部人工审阅，状态标在各文件头（`LCD 已人工审查`）。其中三类需要后续动作：
+
+| 标记 | 文件 | 处理 |
+|---|---|---|
+| **待迁移** | `toolchain/GUIDE.md`、`toolchain/sdk/docs/{STYLE,hook_abi}.md` | 迁入 `docs` 仓库 |
+| **待重写** | `toolchain/sdk/README.md`、`primeshim/NOTES-fidelity.md`、`nb-freetype/README.md` | 现有内容已过时，重写前不要当依据 |
+| **未审查** | `nb-package-index/{PACKAGES,PACKAGES-DESIGN}.md`、`nb-package-index/resources/prime-sans/readme.md`、`toolchain/sdk/src/unifont/readme.md` | 待审 |
+
+**代码未审查**：A、B 两节列出的所有源文件仍是 AI 生成、未人工审查的状态。
+本轮只把文档过了一遍。
 
 未动：`nb-code/README.md`（1637 行，编辑器手册）与 `nb-code/calc/main_notes.md`
-（342 行）——它们属于另一个仓库，引用的是该项目自己的文件，未按本仓库的 STYLE 改。
+（342 行）——属于另一个仓库，引用的是该项目自己的文件。
 
 ## 三、本轮新增或改动的全部文件
 

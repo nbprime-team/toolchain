@@ -66,16 +66,20 @@ nb repos            # 按 repos.txt 自检各组件（存在/origin/干净）
 
 ## 五、首次推送
 
+新仓库先在组织下建空仓库，再：
+
 ```bash
-# 新仓库（组织下先建空仓库）
 cd nb-freetype && git remote add origin https://github.com/nbprime-team/nb-freetype.git && git push -u origin main
 cd ../nb-lang   && git remote add origin https://github.com/nbprime-team/nb-lang.git   && git push -u origin main
+```
 
-# 已有仓库：当前分支推到同名远端分支
-for d in toolchain primeshim nb-pkg nb-package-index nb-freetype nb-lang \
-         nb-markdown nb-manager nb-code nb-lang/prime-tcc nb-lang/prime-lua; do
+其余仓库已有 origin，各自把当前分支推到同名远端分支：
+
+```bash
+for d in toolchain primeshim nb-pkg nb-package-index nb-markdown nb-manager \
+         nb-code legacy nb-lang/prime-tcc nb-lang/prime-lua; do
     ( cd "$d" && git push origin HEAD ) || echo "失败：$d"
 done
 ```
 
-`docs`、`.github`、`legacy` 人类所有，AI 不推送。
+`docs`、`.github` 人类所有，AI 不推送。
