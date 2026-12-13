@@ -1,6 +1,6 @@
 # Prime Unifont —— GNU Unifont（ASCII 子集）与文本绘制
 
-> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（未人工审查）**
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查）**
 
 app-collection 的**共享字体资源**：GNU Unifont 的 ASCII 子集（U+0020..U+007E）
 与其绘制实现，供各应用统一使用（当前使用者：`examples/suika`、`examples/cube3d`）。
