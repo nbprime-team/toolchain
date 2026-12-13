@@ -87,7 +87,7 @@ def relocations(elf):
 
 def main():
     if len(sys.argv) < 3:
-        print('usage: mknso.py <elf> <out.nso> [major] [minor] [build]', file=sys.stderr)
+        print('usage: mknso.py <elf> <out.nbe> [major] [minor] [build]', file=sys.stderr)
         return 2
     elf, out = sys.argv[1], sys.argv[2]
     major = int(sys.argv[3]) if len(sys.argv) > 3 else 1

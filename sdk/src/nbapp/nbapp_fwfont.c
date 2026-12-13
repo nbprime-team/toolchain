@@ -11,7 +11,7 @@
  * filled), and the ROM text entry points dereference a state block that is not
  * present in the ROM image.  The UI's own face is TrueType ("Prime Sans")
  * rasterised by embedded FreeType behind vtable dispatch, which no evidence
- * shows is callable from an application.  Details: toolchain/sdk/notes/NOTES-firmware-fonts.md.
+ * shows is callable from an application.  Details: toolchain/sdk/docs/PITFALLS.md.
  *
  * The search is by CONTENT, not by address: we look for "STARTFONT" inside a
  * window of the image.  That keeps working if the font moves between builds,

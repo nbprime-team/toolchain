@@ -7,7 +7,7 @@
 规范见 toolchain/sdk/docs/VERSIONING.md。
 
 为什么要一个工具而不是一条 cat：版本散在四个地方（`VERSION`、`nbapp.h` 的
-`NBL_ABI_*`、`nbl/abi/*.json`、各 `pkg.cfg`），漂移的时候没有任何一处会报错。
+`NBL_ABI_*`、`toolchain/abi/*.json`、各 `pkg.cfg`），漂移的时候没有任何一处会报错。
 这里把它们收成一份可比较的清单，`--check` 只报**矛盾**，不报"看起来不整齐"。
 """
 import json
@@ -15,11 +15,13 @@ import os
 import re
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# 工具在 toolchain/tools/ 下；VERSION 与 repos.txt 也在 toolchain/ 里。
+SDK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # <repo>/toolchain
+ROOT = os.path.dirname(SDK)                                          # 工作区根
 
 
 def read_platform():
-    path = os.path.join(ROOT, 'VERSION')
+    path = os.path.join(SDK, 'VERSION')
     if not os.path.isfile(path):
         return None
     with open(path, 'r', encoding='utf-8') as f:
@@ -50,7 +52,7 @@ def sdk_abi():
 
 
 def ledgers():
-    d = os.path.join(ROOT, 'nbl', 'abi')
+    d = os.path.join(ROOT, 'toolchain', 'abi')
     out = {}
     if not os.path.isdir(d):
         return out
@@ -125,7 +127,7 @@ def check():
         problems.append('nbapp.h 里找不到 NBL_ABI_MAJOR/MINOR')
     led = ledgers()
     if not led:
-        problems.append('nbl/abi/ 没有任何 ledger')
+        problems.append('toolchain/abi/ 没有任何 ledger')
     # 模块 major 必须与 SDK 的 ABI major 一致：模块就是按这套 ABI 打包的。
     if abi:
         for name, rec in led.items():

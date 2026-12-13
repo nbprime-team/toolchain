@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# nb -- 工作区唯一的命令入口（住在 toolchain/tools/，随 toolchain 分发）。
+#
+# 设计原则：**统一入口，不统一仓库。**
+#
+#   * 构建门禁（nbverify / nbrules / nbversion / nbabi）属于 toolchain：
+#     它们检查的是源码树、SDK 和模块，必须能在 toolchain 仓库里单独跑，
+#     也必须能在它自己的 CI 里跑——不能依赖包管理器被 checkout。
+#   * 模拟器（primeshim）是独立仓库，带真固件，发布节奏和包管理器不同。
+#   * 包管理器（nb-pkg）管的是"要送到计算器上的东西"：索引、产物、部署。
+#
+# 把上面任何一类搬进 nb-pkg，都会让 nb-pkg 从"能单独 clone 出来给用户部署包"
+# 变成"必须整仓 checkout 才能用"。所以这里只做转发：一条命令，各自归位。
+#
+# 用法：
+#   ./nb                      # 同 ./nb help
+#   ./nb build [target]       # 构建（默认全部；可给 app 名，如 ./nb build cube3d）
+#   ./nb verify               # 全量验证：宿主自检 + 规则 + 构建 + 模拟器 + 稳定性
+#   ./nb rules                # 静态规则（nbrules）
+#   ./nb abi                  # 模块 ABI 与 ledger 对照
+#   ./nb version              # 平台/ABI/包 版本汇总；--check 做一致性门禁
+#   ./nb doctor               # 工具链自检
+#   ./nb emu <app> [秒]       # 在真固件模拟器里启动一个已部署的应用
+#   ./nb dist [目录]          # 收集交付物（默认 ~/nbprime-out）
+#   ./nb new <name> [目录]    # 新建一个应用骨架
+#   ./nb pkg <子命令> ...     # 转发给 nb-pkg（verify/list/deploy/diag/...）
+#   ./nb repos                # 对照 repos.txt 自检各组件仓库（存在/origin/干净）
+set -u
+
+# 本脚本住在 <workspace>/toolchain/tools/；工作区根是它的上两级。
+# 工作区**不是一个仓库**，只是一个约定：各仓库 clone 在同一层目录下。
+TOOLS=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$TOOLS/../.." && pwd)
+PKG="$ROOT/nb-pkg/nb-pkg"
+SHIM="$ROOT/primeshim"
+
+die() { echo "nb: $*" >&2; exit 1; }
+
+# 构建顺序：模块先于应用（ABI 门禁要有产物；应用构建时要用模块头读依赖）。
+modules() {
+    make -C "$ROOT/nb-freetype" || return 1
+    make -C "$ROOT/toolchain/examples/modules/nbui" || return 1
+    make -C "$ROOT/toolchain/examples/modules/mini" -f libmath.mk || return 1
+    make -C "$ROOT/nb-lang/lua" || return 1
+    make -C "$ROOT/nb-markdown" engine || return 1
+}
+
+apps() {
+    make -C "$ROOT/nb-markdown" app || return 1
+    "$TOOLS/nbverify.sh" --quick
+}
+
+usage() {
+    # 只打印文件头部的注释块，遇到第一行非注释就停（不要漏出代码）
+    awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"
+}
+
+cmd=${1:-help}
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+    help|-h|--help)
+        usage
+        ;;
+
+    build)
+        if [ $# -ge 1 ]; then
+            name=$1
+            dir=$(cd "$ROOT" && find toolchain/examples nb-package-index/src/apps \
+                       nb-freetype/demo nb-lang/lua/bin -maxdepth 2 -type d -name "$name" 2>/dev/null | head -1)
+            [ -n "$dir" ] || die "找不到应用 '$name'"
+            make -C "$dir" || exit $?
+        else
+            modules && apps
+        fi
+        ;;
+
+    verify)
+        modules || exit $?
+        make -C "$ROOT/toolchain/sdk" test || exit $?
+        "$TOOLS/nbrules.sh" || exit $?
+        "$TOOLS/nbverify.sh"
+        ;;
+
+    rules)
+        "$TOOLS/nbrules.sh"
+        ;;
+
+    abi)
+        make -C "$ROOT" modules >/dev/null || die "模块构建失败"
+        "$PKG" diag abi "$ROOT"
+        ;;
+
+    version)
+        python3 "$TOOLS/nbversion.py" "$@"
+        ;;
+
+    doctor)
+        "$TOOLS/nbdoctor.sh"
+        ;;
+
+    emu)
+        [ $# -ge 1 ] || die "用法：./nb emu <app> [秒]"
+        app=$1
+        watch=${2:-10}
+        [ -d "$SHIM" ] || die "没有 primeshim/"
+        out=${NBEMU_OUT:-/tmp/nbemu-$app}
+        echo "nb: 模拟器启动 $app（watch ${watch}s，输出 $out）"
+        ( cd "$SHIM" && python3 nbrun.py --app "$app" --out "$out" --watch "$watch" )
+        ;;
+
+    dist)
+        "$TOOLS/nbdist.sh" "${1:-}"
+        ;;
+
+    new)
+        [ $# -ge 1 ] || die "用法：./nb new <name> [目录]"
+        python3 "$TOOLS/nbnew.py" "$@"
+        ;;
+
+    pkg)
+        [ -x "$PKG" ] || die "没有 nb-pkg/nb-pkg（单独 clone 的包管理器）"
+        "$PKG" "$@"
+        ;;
+
+    repos)
+        # 元仓库的清单只有被验证过才算数：目录在不在、是不是 git 仓库、
+        # origin 与 repos.txt 是否一致、有没有未提交的改动。
+        [ -f "$TOOLS/../repos.txt" ] || die "没有 toolchain/repos.txt"
+        bad=0
+        while read -r dir url branch flags note; do
+            case "$dir" in ''|'#'*) continue ;; esac
+            if [ ! -d "$ROOT/$dir" ]; then
+                printf '  %-18s 缺失\n' "$dir"; bad=$((bad+1)); continue
+            fi
+            if [ ! -d "$ROOT/$dir/.git" ]; then
+                printf '  %-18s 不是 git 仓库\n' "$dir"; bad=$((bad+1)); continue
+            fi
+            got=$(git -C "$ROOT/$dir" remote get-url origin 2>/dev/null || echo '')
+            if [ "$got" != "$url" ]; then
+                case "$flags" in
+                    *new*) printf '  %-18s 待创建（%s）\n' "$dir" "$url"; bad=$((bad+1)); continue ;;
+                esac
+                printf '  %-18s origin 不符（%s）\n' "$dir" "${got:-无}"; bad=$((bad+1)); continue
+            fi
+            case "$flags" in
+                *ro*) printf '  %-18s ok  %s（只读）\n' "$dir" "${branch:-?}"; continue ;;
+            esac
+            n=$(git -C "$ROOT/$dir" status --porcelain 2>/dev/null | wc -l)
+            if [ "$n" != "0" ]; then
+                printf '  %-18s %s 个未提交改动\n' "$dir" "$n"; bad=$((bad+1)); continue
+            fi
+            printf '  %-18s ok  %s\n' "$dir" "${branch:-?}"
+        done < "$TOOLS/../repos.txt"
+        echo "repos: $bad 处不符"
+        [ "$bad" = "0" ] || exit 1
+        ;;
+
+    *)
+        die "未知命令 '$cmd'（./nb help 看全部）"
+        ;;
+esac

@@ -28,8 +28,11 @@ def main():
     # The name is substituted into a Python string literal, so it must not be
     # able to break out of it -- a quote here would produce a main.py that is
     # syntactically broken only on the calculator.
-    if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', app):
-        sys.exit('gen_stub: bad application name %r (letters, digits, underscore)' % app)
+    # 允许 '-'：它会进 Python 字符串字面量和文件名，两者都安全；真正危险的
+    # 只有引号、反斜杠、换行（能把字面量提前闭合）。应用名带连字符是为了和
+    # 包名保持一致（nb-markdown），固件本身对目录名没有这个限制。
+    if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]*', app):
+        sys.exit('gen_stub: bad application name %r (letters, digits, dash, underscore)' % app)
     if not arena.isdigit():
         sys.exit('gen_stub: arena must be a decimal number, got %r' % arena)
     src = open(tpl).read()

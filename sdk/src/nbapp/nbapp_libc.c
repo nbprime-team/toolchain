@@ -21,8 +21,8 @@ void *memset(void *d, int c, size_t n);   /* 定义在本文件后面 */
 void *malloc(size_t n) { return nb_alloc((uint32_t)n); }
 void *calloc(size_t n, size_t sz)
 {
-    /* 必须清零：FreeType 与 md4c 都假定 calloc 返回全 0。以前这里直接转发
-     * malloc，等于把堆里的旧数据当结构体初值用。 */
+    /* 必须清零：FreeType 与 md4c 都假定 calloc 返回全 0。直接转发 malloc
+     * 等于把堆里的旧数据当结构体初值用。 */
     uint32_t total;
     void *p;
     if (n && sz > (size_t)(0xFFFFFFFFu / n)) return 0;   /* 乘法回绕 */
@@ -78,7 +78,9 @@ __attribute__((weak)) int  hp_c_main(void) { return 0; }
 
 /* ---- 补齐 md4c 需要的那几个（qsort/bsearch/strchr/realloc） ------------- */
 
-char *strchr(const char *s, int c)
+/* weak：有的应用自带 libc 垫片（例如 Lua 的解释器），那份定义优先。
+ * 模块形态链接时没有 SDK 的 libc，用不到这里。 */
+__attribute__((weak)) char *strchr(const char *s, int c)
 {
     if (!s) return 0;
     while (*s) { if (*s == (char)c) return (char *)s; ++s; }

@@ -1,6 +1,8 @@
 # 模块 ABI 与版本语义
 
-> 适用对象：所有通过 `nblpack.py` 打包、由 `nb_lib_open*()` 装载的 `.nso` 模块。
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查）**
+
+> 适用对象：所有通过 `nblpack.py` 打包、由 `nb_lib_open*()` 装载的 `.nbl` 模块。
 > 本文是**规范**，不是说明。实现见 `toolchain/tools/nblpack.py`、
 > `toolchain/tools/nbabi.py`、`toolchain/sdk/src/nbapp/nbapp_lib.c`。
 
@@ -20,7 +22,7 @@
 ```
 
 `NBL1`（40 字节头、4 个固定入口、零重定位）是遗留格式，只为
-`nbl/mini` 的样板继续支持。新模块一律 NBL2。
+`toolchain/examples/modules/mini` 的样板继续支持。新模块一律 NBL2。
 
 ## 2. 三条版本规则
 
@@ -47,15 +49,15 @@ int rc = nb_lib_open_req(&lib, "nb-freetype.nbl", NBL_VER(1, 2));
   参数个数还对得上，于是表现为"偶发崩溃、只在某个二进制上复现"；
 - 删除入口是 ABI 破坏——调用方读到表外。
 
-这两种情况**构建期拒绝**，不是警告。ledger 存在 `nbl/abi/<module>.json`：
+这两种情况**构建期拒绝**，不是警告。ledger 存在 `toolchain/abi/<module>.json`：
 
 ```bash
 # 首次：写入（模块第一次构建时自动 seed）
-python3 toolchain/tools/nblpack.py build/x.elf build/x.nso \
-        --version 0x10000 --entries a,b,c --abi-ledger nbl/abi
+python3 toolchain/tools/nblpack.py build/x.elf build/x.nbl \
+        --version 0x10000 --entries a,b,c --abi-ledger toolchain/abi
 
 # 破坏时（示意）
-nblpack: REFUSING: nbui breaks its ABI ledger (nbl/abi/nbui.json)
+nblpack: REFUSING: nbui breaks its ABI ledger (toolchain/abi/nbui.json)
     entry 2 nbui_begin -> nbui_panel
     the entry table is called by INDEX; see toolchain/sdk/docs/MODULE-ABI.md
 ```
@@ -67,19 +69,19 @@ nblpack: REFUSING: nbui breaks its ABI ledger (nbl/abi/nbui.json)
 
 | 时机 | 检查 | 命令 |
 |---|---|---|
-| 构建 | 入口顺序/数量/版本 vs ledger | `nblpack.py --abi-ledger`（`nbl/module.mk` 默认开启） |
-| 全量验证 | 已构建模块仍与 ledger 一致，**且入口顺序用 ELF 符号表验证** | `nbverify` → `nbabi.py check nbl/abi <modules>` |
+| 构建 | 入口顺序/数量/版本 vs ledger | `nblpack.py --abi-ledger`（`toolchain/templates/module.mk` 默认开启） |
+| 全量验证 | 已构建模块仍与 ledger 一致，**且入口顺序用 ELF 符号表验证** | `nbverify` → `nbabi.py check toolchain/abi <modules>` |
 
 为什么验证要看 ELF：容器里只有偏移，没有名字，**只比较数量是看不出重排的**
 （排列有 n! 种，数量只有一个）。`nbabi.py check` 会用 `arm-none-eabi-nm`
 取 ELF 里 `entries[i]` 的地址，与容器里第 i 个偏移比对——不等就是重排。
 即使某次构建漏掉了 `--abi-ledger`，这一关仍然能抓住。
 
-当前受管模块（`nbl/abi/` 里各有一份 ledger）：`nb-freetype`、`nbui`、`nmd`、
+当前受管模块（`toolchain/abi/` 里各有一份 ledger）：`nb-freetype`、`nbui`、`nmd`、
 `nblua`、`libmath`。
 
 ```bash
-python3 toolchain/tools/nbabi.py check nbl/abi nb-freetype/build/nb-freetype.nbl
+python3 toolchain/tools/nbabi.py check toolchain/abi nb-freetype/build/nb-freetype.nbl
 python3 toolchain/tools/nbabi.py emit  nb-freetype/build/nb-freetype.nbl --names ...
 ```
 
@@ -87,7 +89,7 @@ python3 toolchain/tools/nbabi.py emit  nb-freetype/build/nb-freetype.nbl --names
 
 | 层 | 模块 | 职责 | 依赖 |
 |---|---|---|---|
-| 运行期 | `nbl`（`nbl/*.nso`，v0 实验） | 分配器、启动契约、诊断 | 无 |
+| 运行期 | （无） | 运行时在 SDK 里，静态链进应用，见 `toolchain/sdk/docs/MODULE-ABI.md` | — |
 | 渲染 | `nb-freetype` | 字形栅格化、抗锯齿缓存 | 无（自带 FreeType） |
 | 控件 | `nbui` | 面板/按钮/表格，**不含 FreeType**，文字经宿主表 | 宿主提供文字绘制 |
 | 应用引擎 | `nmd` | Markdown 解析/排版/绘制 | 自带字体包 |
@@ -130,18 +132,18 @@ if (host->abi < NMD_HOST_ABI) return NMD_E_ABI;   /* 具名拒绝，不越界读
 
 装载器按顺序找（`nbapp_lib.c`）：
 
-| 顺序 | 位置 | 说明 |
+| 顺序 | 位置 | 用途 |
 |---|---|---|
-| 1 | 应用目录 | 自足安装，随应用一起删 |
-| 2 | `C:\nblibs\` / `\nblibs\` | **DATA 之外**：系统"清内存"不会删，多个应用共享一份 |
-| 3 | `C:\DATA\nblibs\`（含无盘符/正斜杠写法） | DATA 之内，卸载应用时一起清 |
+| 1 | **应用目录** | 私有库：只给这一个应用用，随应用一起装/删 |
+| 2 | `C:\nblibs\` | 共享库：多个应用共用一份，**DATA 之外**，系统"清内存"不会删 |
+| 3 | `\nblibs\` | 同上，不带盘符的写法 |
 
-后缀 `.nbl` 是规范名（可装载库）；`.nso` 是历史名，**运行时两种都认**，
-所以改名不会让已经装在计算器上的旧文件失效。新构建只产出 `.nbl`。
+**应用默认不打包库**。构建时 `MODULES :=` 只用来生成 `deps.txt`（从模块头读出
+名字与版本），打包时写成 `requires = <name>-<version>`，部署时自动补齐。要发
+私有库时 `BUNDLE_MODULES=1`，模块拷进应用目录，装载器会先找到它。
 
-> **未定**：把 `nblibs` 放进非 DATA 目录需要固件上确实存在一个"可写且清内存
-> 不清"的路径。装载器已经把 `C:\nblibs\` 排在第一位，但**没有验证过**该路径
-> 在真机上的可写性；在验证之前，默认部署仍写 `C:\DATA\nblibs\`。
+后缀：应用映像 `.nbe`，模块 `.nbl`。`.nso` 是历史后缀，运行时两种都认，
+新构建只产出 `.nbe`/`.nbl`。
 
 ## 8. 版本号怎么定
 

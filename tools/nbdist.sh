@@ -3,7 +3,7 @@
 #
 #   ./toolchain/tools/nbdist.sh [输出目录]     # 默认 <root>/dist
 #
-# 只会拷贝已经 make 过的 .hpappdir；模块依赖（nb-freetype.nso 等）在构建时
+# 只会拷贝已经 make 过的 .hpappdir；共享库从 C:\nblibs 装载，不随应用分发
 # 已经由 MODULES 拷进各自目录，所以 dist/ 里每个应用都是自足的。
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)

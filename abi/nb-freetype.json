@@ -1,0 +1,18 @@
+{
+ "module": "nb-freetype",
+ "container": "NBL2",
+ "abi_major": 1,
+ "abi_minor": 0,
+ "entries": [
+  "nbfreetype_version",
+  "nbfreetype_bind",
+  "nbfreetype_open",
+  "nbfreetype_measure",
+  "nbfreetype_draw",
+  "nbfreetype_stats",
+  "nbfreetype_close",
+  "nbfreetype_metrics",
+  "nbfreetype_open_file",
+  "nbfreetype_last_ft_error"
+ ]
+}

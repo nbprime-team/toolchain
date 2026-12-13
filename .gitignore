@@ -23,3 +23,7 @@ sdk/src/unifont/unifont_font.h
 
 # 宿主自检的构建产物（可再生产）
 sdk/build/
+
+# 构建产物（可再生产）
+examples/*/build/
+examples/modules/*/build/

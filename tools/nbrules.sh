@@ -13,7 +13,7 @@ for sub in examples tools tests library-demos experiments; do [ -d "$ROOT/nb-pac
 for f in $(find $DIRS -name "*.c" -not -path "*/build/*" 2>/dev/null); do
   rel=${f#$ROOT/}
   # R1：有无限循环就必须有**时间/帧数上限**或明确的退出键判断。
-  # 以前这里只要文件里出现 break 就算过——任何 switch 都能骗过它。
+  # 判据必须是"时间/帧上限或退出键判断"，不能只看有没有 break（任何 switch 都能骗过）。
   if grep -q "for *( *;; *)" "$f"; then
     if ! grep -qE "nb_millis *\( *\) *[<>]|LIMIT_MS|frames *[<>]|NB_KEY_IS_EXIT|nb_quit *\(" "$f"; then
       echo "R1 无自我退出: $rel"; fail=$((fail+1))
@@ -37,7 +37,7 @@ done
 # R5：每个受管模块都必须有一份 ledger。删掉 ledger 就没人能发现重排——
 # 自动 seed 只在**第一次**构建时是对的，之后它就是"把破坏记录下来当标准"。
 for m in nb-freetype nbui nmd libmath nblua; do
-  [ -f "$ROOT/nbl/abi/$m.json" ] || { echo "R5 缺少 ABI ledger: nbl/abi/$m.json"; fail=$((fail+1)); }
+  [ -f "$ROOT/toolchain/abi/$m.json" ] || { echo "R5 缺少 ABI ledger: toolchain/abi/$m.json"; fail=$((fail+1)); }
 done
 
 echo "nbrules: $fail 处违规"

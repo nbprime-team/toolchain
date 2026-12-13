@@ -1,33 +1,50 @@
-# toolchain/sdk —— Prime 用户程序 SDK（C 核心库）
+# toolchain/sdk —— Prime 用户程序 SDK
 
-> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash**（未人工审查）
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查，待重写）**
 
-Prime 用户程序（TCC 编译或交叉 gcc 编译）的 **C 核心库**，也是工作区内的**唯一权威源**：
-`prime-tcc`、`app-collection` 都直接引用本目录，**不再各自保留副本**。
+工作区内的**唯一权威源**：应用、模块、移植项目都引用本目录，不各自保留副本。
 
-## 1. 分层
+## 1. 两个面
 
-按**抽象层次**分三层 + 工具/文档，越往下越贴近固件：
+SDK 对外有两个面，按"你写的是什么"选：
 
-| 层 | 目录 | 内容 | 职责 |
+| 面 | 头 | 运行时 | 适用 |
 |---|---|---|---|
-| **L0 契约层** | `include/` | `prime.h`、`stdbool.h`、`prime_hook.h`、`hp_*.h` | 用户程序可见 API、ABI 约定、`size_t` 契约 |
-| **L0′ TCC 专用头** | `include/tcc/` | `hp_libc.h`、`hp_input_svc.h`、`stdio.h`、`semaphore.h`、`sys/*.h` | **仅供 TCC 自身编译**（`stdio.h` 刻意遮蔽 newlib，使 `FILE` 指向 `HP_FILE`）；**不要加入应用 `-I`** |
-| **L1 实现层** | `src/` | 用户运行时 `hp_*.c`（输出/内存/字符串/数学/绘图/输入/字体/控件/图像/定点/随机/编解码/间接调用/固件封装）+ TCC 自身运行时 `hp_libc.c`、`hp_vsnprintf.c` + `prime_hook.c`、`rt_softfloat.c` | 纯 C 实现（不含固件汇编） |
-| **L1 数学库** | `src/openlibm/` | openlibm（BSD）源码；编译时经 `-D` 重命名为 `hp_sin`/`hp_cos`/… 以对接 `hp_math.h` | 超越函数 |
-| **L2 平台层** | `platform/` | `prime_input.S`、`hp_svc.s`、`rt_svc.s`（SVC 包装/crt0）、`prime_dyn.ld`（链接脚本） | 固件直连（`svc`、PIE/PT_LOAD 布局） |
-| **工具** | `tools/` | `fontgen2.py`、`fontcompare.py`（生成/比对 `hp_fonts_data.c`） | 字模数据生成 |
-| **文档** | `docs/` | `hook_abi.md` | 输入钩子 ABI 说明 |
+| **应用面 `nbapp`** | `include/nbapp.h` | `src/nbapp/` | 普通应用。实现 `nb_main()`，SDK 负责启动、arena、输入、退出 |
+| **底层面 `hp_*`** | `include/hp_*.h`、`prime.h` | `src/hp_*.c` | 需要直接操作固件的地方（TCC 运行时、旧移植项目） |
 
-引用方式（应用 Makefile）：
+应用**只用 `nbapp`**；`hp_*` 是它下面的实现层，也是 TCC 编译用户程序时的 C 库。
+入口文档：[`GUIDE.md`](../GUIDE.md)。
+
+### 应用面（`nbapp`）
+
+| 文件 | 职责 |
+|---|---|
+| `include/nbapp.h` | 唯一 API：绘制、输入、内存、模块装载、文件、时间 |
+| `src/nbapp/nbapp.c` | 启动 `nb_start`、arena、输入环、退出协议 |
+| `src/nbapp/nbapp_arena.c` | 分配器（边界标签 + 首次适配 + 合并） |
+| `src/nbapp/nbapp_lib.c` | 模块装载：版本检查、重定位、缓存刷新 |
+| `src/nbapp/nbapp_libc.c` | 应用侧 libc（malloc/calloc/realloc/qsort/字符串） |
+| `src/nbapp/nbapp_fwfont.c` | 固件 BDF 字体 |
+| `platform/nbapp.ld` | 应用链接脚本 |
+| `../templates/nbapp.mk` | 应用构建规则（相对本目录） |
+
+### 底层面（`hp_*`）
+
+| 层 | 目录 | 内容 |
+|---|---|---|
+| L0 契约层 | `include/` | `prime.h`、`stdbool.h`、`prime_hook.h`、`hp_*.h` |
+| L0′ TCC 专用头 | `include/tcc/` | **仅供 TCC 自身编译**；不要加入应用 `-I` |
+| L1 实现层 | `src/` | `hp_rt.c`、`hp_string.c`、`hp_math.c`、`hp_gfx.c`、`hp_input.c`、`prime_hook.c` 等 |
+| L1 数学库 | `src/openlibm/` | openlibm（BSD），经 `-D` 重命名为 `hp_sin`/`hp_cos`/… |
+| L2 平台层 | `platform/` | `prime_input.S`、`hp_svc.s`、`rt_svc.s`、`prime_dyn.ld` |
+| 文档 | `docs/` | 模块 ABI、版本规则、常见错误、固件服务与签名、文档风格 |
+
+应用 Makefile 引用方式（`nbapp` 面由 `../templates/nbapp.mk` 封装）：
 
 ```make
-CFLAGS  += -I$(SDK)/sdk/include -I$(SDK)/sdk/include/sys
-LDFLAGS += -Wl,-T,$(SDK)/sdk/platform/prime_dyn.ld
+include $(SDK)/templates/nbapp.mk
 ```
-
-`toolchain/templates/app.mk` 已封装上述路径与 `platform/prime_input.S`、`src/prime_hook.c`
-的编译规则；`toolchain/examples/api-probe/` 是只用 `include/` 的两端编译探针。
 
 ## 2. 模块清单（抽象层次 → 状态）
 
@@ -48,7 +65,7 @@ LDFLAGS += -Wl,-T,$(SDK)/sdk/platform/prime_dyn.ld
 | 安全间接调用 | `hp_icall.h` | `hp_icall.c` | ✅ 完整 |
 | 固件 SVC 封装 | `hp_sys.h` | `hp_sys.c` | ✅ 完整 |
 | TCC 自身运行时 | `hp_libc.h`、`stdio.h`、`sys/*.h` | `hp_libc.c`、`hp_vsnprintf.c`、`platform/hp_svc.s` | ✅ 完整 |
-| 软浮点/AEABI 辅助 | — | `rt_softfloat.c`（+ 由 `prime-tcc` 打包 libgcc 的 `_aeabi_*`） | ✅ 完整 |
+| 软浮点/AEABI 辅助 | — | `rt_softfloat.c`（+ 由 `nb-lang/prime-tcc` 打包 libgcc 的 `_aeabi_*`） | ✅ 完整 |
 
 ## 3. 统一 ABI 约定
 
@@ -78,12 +95,14 @@ typedef unsigned int size_t;
 | `hp_svc_*`（固件堆、fopen 等） | `platform/rt_svc.s` |
 | `prime_hook_install` / `prime_hook_remove` / `prime_hook_active` | `src/prime_hook.c` |
 
-## 5. 取事件的正确方式（原生路线）
+## 5. 取事件
 
-`prime_sys_get_event` 走 **SVC #0x1003f**，**不能在普通循环里轮询**——原生固件下它只在
-**事件分发路径**中有效（直接轮询会卡死）。原生路线的做法与 PureDOOM / suika 一致：
-用 `prime_hook_install()` 把固件入口 `0x307FBFA0` 换成指向你回调的 trampoline，
-**回调内自行调用 `prime_sys_get_event()`**。
+`prime_sys_get_event` 走 **SVC #0x1003f**，**不能在普通循环里轮询**——原生固件下
+它只在事件分发路径中有效（直接轮询会卡死）。做法：用 `prime_hook_install()` 把
+固件入口 `0x307FBFA0` 换成指向你回调的 trampoline，**回调内自行调用
+`prime_sys_get_event()`**。
+
+用 `nbapp` 时这一步由 SDK 完成，应用只需要 `nb_key()` / `nb_touch_*()`。
 
 ```c
 #include "prime_hook.h"
@@ -98,8 +117,8 @@ while (!quit) { render(); prime_sys_sleep(20); }
 prime_hook_remove();                  /* 退出前还原固件原始代码 */
 ```
 
-细节见 [`docs/hook_abi.md`](docs/hook_abi.md)。`app-collection` 的 `suika`、`cube3d`
-以及 `app-collection/staging/prime-markdown` 均按此方式使用。
+细节见 [`docs/hook_abi.md`](docs/hook_abi.md)。`nb-package-index/src/apps/` 下的
+应用（`suika`、`cube3d`、`paint`、`graph`、`keymon`）都按此方式使用。
 
 ## 6. 复核命令
 
@@ -115,15 +134,15 @@ for h in sorted(glob.glob('include/hp_*.h')):
     miss = sorted(syms(open(h, encoding='utf-8').read()) - defined)
     if miss: print(os.path.basename(h), len(miss), ','.join(miss))
 EOF
-# 说明：hp_math.h 的超越函数由 src/openlibm/ 在编译期重命名后提供（见 prime-tcc/Makefile 的 OLM_RENAMES）
+# 说明：hp_math.h 的超越函数由 src/openlibm/ 在编译期重命名后提供（见 nb-lang/prime-tcc/Makefile 的 OLM_RENAMES）
 ```
 
 ## 7. 维护约定
 
-1. 本目录是 C 核心库的**唯一权威源**，改动会影响 `prime-tcc` 与 `app-collection` 全部工程；
+1. 本目录是 C 核心库的**唯一权威源**，改动会影响 `nb-lang/prime-tcc` 与全部应用；
    `prime-tcc` **不保留副本**，其 `Makefile` 直接引用本目录；构建 `.hpappdir` 时由
    `make deploy` 把头文件与产物拷入部署目录。
 2. 补实现时**以头文件契约为准**，并同步更新本文件。
-3. 契约与 ABI 约定见 [`../../prime-tcc/API_ABI_CONTRACT.md`](../../prime-tcc/API_ABI_CONTRACT.md)。
+3. 契约与 ABI 约定见 [`../../nb-lang/prime-tcc/API_ABI_CONTRACT.md`](../../nb-lang/prime-tcc/API_ABI_CONTRACT.md)。
 4. 分层调整（新增/移动文件）后，同步 `toolchain/templates/app.mk`、
-   `toolchain/examples/api-probe/Makefile` 与 `prime-tcc/Makefile` 的路径。
+   `../templates/nbapp.mk` 与 `nb-lang/prime-tcc/Makefile` 的路径。

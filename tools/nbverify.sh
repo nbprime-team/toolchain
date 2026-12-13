@@ -15,11 +15,11 @@ ok()   { say "$1" "ok"; pass=$((pass+1)); }
 bad()  { say "$1" "FAIL"; fail=$((fail+1)); }
 
 # ---- 1. 模块 ----
-for m in nb-freetype/build/nb-freetype.nbl nb-lang/lua/build/nblua.nbl nbl/nbui/build/nbui.nbl nbl/mini/libmath.nbl; do
+for m in nb-freetype/build/nb-freetype.nbl nb-lang/lua/build/nblua.nbl toolchain/examples/modules/nbui/build/nbui.nbl toolchain/examples/modules/mini/libmath.nbl; do
   if [ -f "$ROOT/$m" ]; then
     ok "module $(basename "$m") $(stat -c%s "$ROOT/$m") B"
   else
-    bad "module $m 缺失（先 make -C nbl / make -C nb-freetype / make -C nb-markdown）"
+    bad "module $m 缺失（先跑 nb build）"
   fi
 done
 
@@ -33,7 +33,7 @@ build_all() {
   done
 }
 [ -d "$ROOT/toolchain/examples" ] && build_all "$ROOT/toolchain/examples"
-for sub in examples tools tests library-demos experiments; do
+for sub in src/apps experiments; do
   [ -d "$ROOT/nb-package-index/$sub" ] && build_all "$ROOT/nb-package-index/$sub"
 done
 
@@ -42,13 +42,13 @@ done
 # 装载器会拒绝"离谱"的模块头，但判据必须是**真实的布局规律**：.bss 正常就排在
 # code 之后（中间还有对齐填充），所以 bss_off > code_size 是合法且常见的。
 # 这条检查用与 nbapp_lib.c 相同的谓词过一遍所有已构建模块，防止再出现
-# "把每个正常模块都拒掉、应用分配完就 return 0" 这类回归。
+# "把每个正常模块都拒掉"这类回归。
 check_module_headers() {
   python3 - "$ROOT" <<'PY'
 import struct, sys, glob, os
 root = sys.argv[1]
 bad = 0; n = 0
-for path in glob.glob(os.path.join(root, '**', 'build', '**', '*.nso'), recursive=True):
+for path in glob.glob(os.path.join(root, '**', 'build', '**', '*.nb[el]'), recursive=True):
     d = open(path, 'rb').read(28)
     if len(d) < 28: continue
     magic, ver, code, bss_off, bss_size, relocs, entries = struct.unpack('<IIIIIII', d)
@@ -69,8 +69,7 @@ if check_module_headers; then ok "module headers"; else bad "module headers"; fi
 # ---- 2b. 模块里不许有 VFP/NEON 指令 ---------------------------------------
 # 工具链的默认 multilib 是 arm/v5te/softfp：调用约定是软的，内部照样用 FPU
 # 指令。而 HP Prime G1 的 ARM926EJ-S **没有 VFP**，执行到就是未定义指令异常
-# ——真机重启、模拟器（QEMU 实现了 VFP）却一切正常。这一条曾经让 nmarkdown
-# 在真机上死在"解析完成后的第一次 unordered_map 插入"。
+# ——真机重启、模拟器（QEMU 实现了 VFP）却一切正常。
 # 唯一允许的例外是 ARM unwinder 保存 VFP 寄存器的那几条，它只在抛异常时才跑
 # （模块本来就关掉了异常）。
 check_no_vfp() {
@@ -138,9 +137,9 @@ if check_no_vfp; then ok "no VFP/NEON in images"; else bad "no VFP/NEON in image
 
 # ---- 2c. 模块 ABI：入口表顺序与版本必须与 ledger 一致 ----------------------
 # 入口是按索引调用的，重排/删除是静默的 ABI 破坏（调用方仍调同一个索引，
-# 落进另一个函数）。ledger 在 nbl/abi/，规范见 toolchain/sdk/docs/MODULE-ABI.md。
+# 落进另一个函数）。ledger 在 toolchain/abi/，规范见 toolchain/sdk/docs/MODULE-ABI.md。
 check_module_abi() {
-  local ledger="$ROOT/nbl/abi"
+  local ledger="$ROOT/toolchain/abi"
   [ -d "$ledger" ] || { echo "abi: no ledger directory"; return 1; }
   local mods=()
   local m
@@ -148,9 +147,9 @@ check_module_abi() {
   # 不能"没构建就跳过"（跳过等于门禁没跑）。
   local missing=0
   for m in "$ROOT/nb-freetype/build/nb-freetype.nbl" \
-           "$ROOT/nbl/nbui/build/nbui.nbl" \
+           "$ROOT/toolchain/examples/modules/nbui/build/nbui.nbl" \
            "$ROOT/nb-markdown/build/nmd/nmd.nbl" \
-           "$ROOT/nbl/mini/libmath.nbl" \
+           "$ROOT/toolchain/examples/modules/mini/libmath.nbl" \
            "$ROOT/nb-lang/lua/build/nblua.nbl"; do
     if [ -f "$m" ]; then
       mods+=("$m")
@@ -170,7 +169,7 @@ if check_module_abi; then ok "module ABI (entry order + version)"; else bad "mod
 
 # ---- 2d. 版本一致性（规范见 toolchain/sdk/docs/VERSIONING.md）-------------
 if python3 "$ROOT/toolchain/tools/nbversion.py" --check >/dev/null 2>&1; then
-  ok "version consistency ($(cat "$ROOT/VERSION" 2>/dev/null | tr -d '\n'))"
+  ok "version consistency ($(cat "$ROOT/toolchain/VERSION" 2>/dev/null | tr -d '\n'))"
 else
   python3 "$ROOT/toolchain/tools/nbversion.py" --check 2>&1 | sed 's/^/     /'
   bad "version consistency"
@@ -179,11 +178,18 @@ fi
 # ---- 3. 模拟器冒烟 + 稳定性 ----
 if [ "$QUICK" = "0" ]; then
   DATA="$ROOT/primeshim/runtime/prime_data/C/DATA"
-  deploy() { [ -d "$ROOT/$1/build/$(basename "$1").hpappdir" ] && cp -r "$ROOT/$1/build/$(basename "$1").hpappdir" "$DATA/" 2>/dev/null; }
-  for app in nbhello nbstress; do
-    deploy "nb-package-index/library-demos/$app" || deploy "nb-package-index/examples/$app"
+  # 共享库放在 C:\nblibs（DATA 之外）。应用目录不再自带模块，所以跑任何
+  # 依赖模块的应用之前，这里必须先把库同步过去。
+  NBLIBS="$ROOT/primeshim/runtime/prime_data/C/nblibs"
+  mkdir -p "$NBLIBS"
+  for m in "$ROOT"/nb-freetype/build/*.nbl "$ROOT"/toolchain/examples/modules/nbui/build/*.nbl \
+           "$ROOT"/nb-markdown/build/nmd/*.nbl "$ROOT"/nb-lang/lua/build/*.nbl \
+           "$ROOT"/toolchain/examples/modules/mini/*.nbl; do
+    [ -f "$m" ] && cp -f "$m" "$NBLIBS/" 2>/dev/null
   done
-  deploy "nb-package-index/tests/nbstress"
+  deploy() { [ -d "$ROOT/$1/build/$(basename "$1").hpappdir" ] && cp -r "$ROOT/$1/build/$(basename "$1").hpappdir" "$DATA/" 2>/dev/null; }
+  deploy "nb-package-index/src/apps/nbhello"
+  deploy "nb-package-index/src/apps/nbstress"
   cd "$ROOT/primeshim"
   out=$(timeout 240 python3 nbrun.py --app nbstress --out /tmp/nbverify --watch 55 2>&1 | tail -1)
   case "$out" in *CRASH*) bad "emulator nbstress (${out})";; *) ok "emulator nbstress ($(echo $out | cut -c1-40))";; esac

@@ -1,10 +1,12 @@
 # nbapp 开发指南
 
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查，待迁移）**
+
 > HP Prime G1（ARM926EJ-S，无 MMU，ARMv5TEJ 软浮点）上的原生应用开发。
 > 一个应用 = **一个 `nb_main()` 函数 + 三行 Makefile**。装载器、入口点、堆、
 > 图形/输入初始化、元数据、`main.py` 全部由 SDK 负责。
 >
-> 这份文档是入口。深一点的笔记在 `toolchain/sdk/NOTES-*.md`。
+> 这份文档是入口。深一点的笔记在 `toolchain/sdk/docs/`。
 > **状态：beta。** 边界和已知缺口见 §9，别跳过。
 
 ---
@@ -69,7 +71,7 @@ void nb_main(void)
 推论：任何循环里都要有 `if (nb_millis() > LIMIT) break;`。示例程序全部带自我超时
 （`keys` 20 秒、`rects` 180 帧、`hello` 4 秒）。
 
-**唯一的例外是交互式阅读器**（`nmdapp`）：它的主循环在模块里，每帧轮询输入并
+**唯一的例外是交互式阅读器**（`nb-markdown`）：它的主循环在模块里，每帧轮询输入并
 响应退出键，**加自超时会打断正常阅读**。这类应用的退出保证来自"输入通道可用 +
 退出键被当作普通按键送到应用"，而不是时间上限。要新增同类例外，必须同时满足：
 ① 循环每轮都轮询输入；② 退出键能被送达；③ 在应用 README 里写明这一点。
@@ -80,14 +82,14 @@ void nb_main(void)
 
 | 项 | 量级 | 说明 |
 |---|---|---|
-| **重定位表的读取方式** | **决定性的** | 以前每条 4 字节读一次，2614 条重定位 = 2614 次 SVC 进固件文件层。改成 256 条一批（1 KB 栈缓冲）后，模拟器里"启动到首帧"从 **6.0 s 降到 1.35 s** |
+| **重定位表的读取方式** | **决定性的** | 按批读（128 条一批，512 B 栈缓冲），不要按条读。一个 884 KB 模块约 2600 条重定位，逐条读就是 2600 次 SVC 进固件文件层 |
 | 模块本体的读取 | 与模块大小成正比 | 884 KB 一次 `nb_read`，受 NAND 读速限制；小模块（175 KB）快 5 倍 |
 | 缓存维护 | 每 32 字节一次 ROM 调用 | 884 KB ≈ 2.7 万次 `clean_line` |
 | 引擎自身的初始化 | 固定 | 字体面解析、文本系统、首屏排版与绘制 |
 
-教训：**先用"有没有成千上万次小 SVC"去查启动慢，而不是先怀疑 flash 慢。**
-一次 4 字节的 `fread` 和一次 884 KB 的 `fread` 走的是同一条固件路径，前者的
-固定开销被放大 2614 倍。
+排查顺序：**先数"有没有成千上万次小 SVC"，再怀疑 flash 慢。**
+一次 4 字节的 `fread` 和一次 884 KB 的 `fread` 走同一条固件路径，前者的固定
+开销会被条目数放大。
 
 ### 3.1 内存的归还协议（所有应用统一，2026-12 定稿）
 
@@ -248,7 +250,7 @@ T.draw(h, x, baseline, "Prime Sans", colour, &spec);     /* 4 画 */
 "任意 1.x"。规则见 [`sdk/docs/MODULE-ABI.md`](sdk/docs/MODULE-ABI.md)。
 
 依赖关系示例：`nbui`（面板/按钮库）依赖 nb-freetype，`nbdash` 再依赖两者——
-**同一个模块可以被多个依赖方共用**，`nbdash` 页脚就是一句话："two .nso files, one screen"。
+**同一个模块可以被多个依赖方共用**，`nbdash` 页脚就是一句话："two .nbl files, one screen"。
 
 ### 上机验证步骤（三步，任何一步失败都能看出来）
 
@@ -298,7 +300,7 @@ for (;;) {
 }
 ```
 
-### 帧契约（踩过一次，记在这里）
+### 帧契约
 
 `nb_key()` 取的是**一帧一份快照**，而"这一帧结束了"这件事由 `nb_poll()` 或
 `nb_delay()` 标记——**不是**由 `nb_key()` 自己。所以：
@@ -308,13 +310,9 @@ for (;;) {
 | 循环末尾有 `nb_delay(...)`（范例、nbmd、绝大多数应用） | 什么都不用改 |
 | 循环末尾**没有** `nb_delay()`（节流在共享库里、库内部走 SVC sleep） | 每轮开头调一次 `nb_poll()` |
 
-第二种情况踩过：nmarkdown 宿主应用把轮询交给引擎模块，模块用自己那份
-`svc sleep` 节流，应用的 `nb_delay()` 从未被调用 → 快照从第一帧起就冻在空状态
-→ **屏幕一切正常，按键完全没反应**，而且模拟器永远发现不了（自检的事件是脚本
-直接喂给引擎的，不经过 `nb_key()`）。
-
-自 2026-12 起 SDK 做了兜底：`pump()` 在"环里有新事件"时会自己重抽，所以漏调
-`nb_poll()` 不再致命。但**别依赖兜底**——`nb_poll()` 才是"一帧"的定义。
+漏调 `nb_poll()` 的症状是"屏幕正常、按键全无"，而且模拟器发现不了（自检的
+事件是脚本直接喂给引擎的，不经过 `nb_key()`）。SDK 在"环里有新事件"时会自己
+重抽，但**不要依赖兜底**——`nb_poll()` 才是"一帧"的定义。
 
 ### 一帧多个键
 
@@ -344,7 +342,7 @@ for (;;) {
 | `eval()/PPL()` | ❌ 原生代码里没有解释器 |
 | 列表 / 字典 / 异常 | ❌ 用静态数组 / 返回码 |
 
-完整对照与陷阱表：`toolchain/sdk/notes/NOTES-migration.md`。
+完整对照与陷阱表：`toolchain/sdk/docs/PITFALLS.md`。
 
 ## 8. 构建选项
 
@@ -361,7 +359,7 @@ SDK   ?= <到 toolchain 的相对路径>
 include $(SDK)/templates/nbapp.mk
 ```
 
-产物 `build/myapp.hpappdir/` 含 6 个文件：`main.py`（装载器）、`myapp.nso`（镜像）、
+产物 `build/myapp.hpappdir/` 含 6 个文件：`main.py`（装载器）、`myapp.nbe`（镜像）、
 `myapp.hpapp`、`myapp.hpappprgm`、`myapp.hpappnote`、`icon.png`。
 
 ## 9. 调试
@@ -372,8 +370,8 @@ include $(SDK)/templates/nbapp.mk
 | 文件日志 | `LOG := 1`，运行后看 `<应用目录>/log.txt` |
 | 装载是否成功 | 控制台打印 `[loader] myapp: N B at 0x… M reloc(s)` |
 | 模拟器 | 拷贝到 `primeshim/runtime/prime_data/C/DATA/`，`primeshim/nbrun.py --app myapp` |
-| 服务签名 | `toolchain/sdk/notes/NOTES-firmware-signatures.md`（141 条，来自反汇编） |
-| 固件字体 | `nb_fwfont_attach_scan()` + `nb_text_fw()`；见 `toolchain/sdk/notes/NOTES-firmware-fonts.md` / `toolchain/sdk/notes/NOTES-primesans.md` |
+| 服务签名 | [`sdk/docs/FIRMWARE-SIGNATURES.md`](sdk/docs/FIRMWARE-SIGNATURES.md) |
+| 固件字体 | `nb_fwfont_attach_scan()` + `nb_text_fw()`；约束见 [`sdk/docs/PITFALLS.md`](sdk/docs/PITFALLS.md) §6.3 |
 | 写机器码后必须刷新缓存 | `nb_flush_code(addr, bytes)`（会先校验 ROM 里的 cache 助手） |
 
 **模拟器的边界**：装载/重定位/堆/错误路径可信；**输入、时序、缓存一致性只能真机验证**。
@@ -388,7 +386,7 @@ include $(SDK)/templates/nbapp.mk
 | 触摸只能走钩子 | 装钩子会改固件 16 字节（退出还原） | cube3d 在真机上验证可用 |
 | 字符串输入（`INPUT`）缺失 | 需要自己用 `nb_key` 拼 | 待键码标定后做 |
 | 浮点格式化缺失 | `%f` 不支持（软浮点、无 libc） | 用整数缩放 |
-| 共享库已跑通最小实现，未接入构建系统 | 仍需应用手动 `nb_open` + 校验 + `nb_flush_code` | `nbl/mini/`：0 重定位库、版本校验、双实例，模拟器验证通过 |
+| 共享库已跑通最小实现，未接入构建系统 | 仍需应用手动 `nb_open` + 校验 + `nb_flush_code` | `toolchain/examples/modules/mini/`：0 重定位库、版本校验、双实例，模拟器验证通过 |
 | 742 个服务里 56% 是空桩 | 很多 API "存在"但什么都不做 | 见签名笔记 §1 |
 | 固件的字体**服务**不可用 | ROM 里没有注册字体对象，文字入口解引用不存在的状态区 | 改用固件映像里自带的 BDF 字体：`nb_fwfont_attach_scan()`（已在模拟器验证） |
 | 固件 UI 的 TrueType 字体**无法直接调用** | 已逐条封死（度量可调、像素拿不到） | 已用 **nb-freetype**（FreeType 模块）解决：同样不分发字体，见 §5 |
@@ -414,8 +412,8 @@ include $(SDK)/templates/nbapp.mk
 | `toolchain/templates/nbapp.mk` | 构建规则（唯一来源） |
 | `toolchain/sdk/include/nbapp.h` | API 头文件（唯一来源） |
 | `toolchain/sdk/src/nbapp/` | 运行时实现 |
-| `toolchain/examples/` | hello / keys / rects |
-| `nb-package-index/examples/` | keymon / graph / cube3d / paint |
-| `toolchain/sdk/NOTES-*.md` | 迁移、不变量、固件签名、服务表 |
-| `nbl/DESIGN.md` | 共享库设计 |
+| `toolchain/examples/` | 一类 API 一个例子（print/screen/frame/input/mem/fileapi/time/fwfont） |
+| `nb-package-index/src/apps/` | keymon / graph / cube3d / paint / suika |
+| `toolchain/sdk/docs/` | 模块 ABI、版本规则、常见错误、固件服务与签名、文档风格 |
+| [`sdk/docs/PITFALLS.md`](sdk/docs/PITFALLS.md) | **常见错误**：症状 → 原因 → 规则 |
 | `primeshim/NOTES-fidelity.md` | 模拟器能做到什么、做不到什么 |

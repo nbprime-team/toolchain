@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""nblpack -- pack a library image into an .nso container the runtime can load.
+"""nblpack -- pack a library image into an .nbl container the runtime can load.
 
 TWO CONTAINER FORMATS, ONE RULE
 -------------------------------

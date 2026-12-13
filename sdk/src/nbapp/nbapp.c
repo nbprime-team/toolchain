@@ -39,11 +39,10 @@ volatile uint32_t nb_boot_area[16];
 
 /* --- the arena -----------------------------------------------------------
  *
- * 上下文类型必须是分配器自己的 nbl_ctx。这里曾经声明了一个"看起来够用"的
- * 16 字节结构体，而 nbl_arena_init/nbl_alloc 会写到偏移 16..31（allocs/frees/
- * failures/last_error）——紧挨着的 g_ms 每次分配都被写成分配计数，于是
- * nb_millis() 返回的是"分配了几次"，自动重复的 320/400 ms 判定随之失效。
- * 下面的 _Static_assert 让这件事不会再悄悄发生。
+ * 上下文类型必须是分配器自己的 nbl_ctx：nbl_arena_init/nbl_alloc 会写到
+ * 偏移 16..31（allocs/frees/failures/last_error）。声明一个更小的结构体会
+ * 让相邻的全局变量被覆盖（例如 g_ms 变成"分配计数"，nb_millis() 随即可笑）。
+ * 下面的 _Static_assert 保证这类错误在编译期就暴露。
  */
 static nbl_ctx g_heap;
 _Static_assert(sizeof(nbl_ctx) >= 32, "arena context must hold the allocator's counters");
@@ -146,10 +145,9 @@ static uint32_t g_fw_peak;      /* 失败请求里最大的那个 */
 
 /* 回退块**必须能全部还回去**，否则退出就是漏的。
  *
- * 以前这里只有一个字节计数器：知道漏了多少，却没有办法把块还掉——
- * 而 nb_release_resources() 只还 arena 和帧缓冲，于是每一个回退块都成了
- * 退出后永久丢失的固件堆。现在留一张小表，退出时逐块 free；表满只是放弃
- * 记录（计入 unlisted），不会因为记账失败而少还内存。 */
+ * 它们不在 arena 里，退出时只能逐块 free，所以必须记在表里（只记字节数
+ * 是不够的：知道漏了多少，却还不了）。表满时放弃记录并计入 unlisted——
+ * 审计会失真，但不会少还内存。 */
 #define NB_FW_TRACK 48
 static void *g_fw_block[NB_FW_TRACK];
 static int   g_fw_blocks;
@@ -255,7 +253,7 @@ int nb_fw_roundtrip(uint32_t bytes)
     return a == b ? 1 : 0;
 }
 
-#define NB_ARENA_MAX (8u * 1024u * 1024u)  /* 8 MB 上限；之前 1 MB 的硬顶会把 2 MB 请求静默截断 */
+#define NB_ARENA_MAX (8u * 1024u * 1024u)  /* 单块上限；超过它固件堆基本给不出 */
 
 /* 帧缓冲：320*240*4。像素从**固件堆**申请，不是 arena（见 nb_fb）。 */
 #define FB_BYTES     (320u * 240u * 4u)
@@ -287,8 +285,8 @@ void nb_line(int x0, int y0, int x1, int y1, nb_color c) { hp_line(x0, y0, x1, y
 void nb_text(int x, int y, const char *s, nb_color c) { hp_text(x, y, s, (hp_color)c); }
 
 /* 写代码后的缓存维护只有一处实现：prime_hook.c 的 prime_flush_code_range。
- * 这里过去有一份"按行调用 ROM 例程"的副本，既没有 callee-saved 保护，也
- * 把失败报告成一次屏幕打印——调用方以为成功。 */
+ * 只保留这一份实现：调用 ROM 例程要保住 callee-saved 寄存器，失败必须如实
+ * 返回 0，不能只打一行屏幕提示。 */
 void nb_flush_code(void *addr, int bytes)
 {
     if (!prime_flush_code_range(addr, bytes > 0 ? (unsigned)bytes : 0u))
@@ -686,10 +684,8 @@ static void nb_decode_event(const unsigned char *p)
 
 /* 常驻中继用：中继**已经**替我们调过 get_event(ev) 了，这里只解码。
  *
- * 以前这里还多调了一次 prime_sys_get_event()——那是"钩子直接顶替固件桩"的
- * 老架构需要的（桩被替换掉，回调必须自己取）。换成中继之后，第二次调用会
- * **阻塞等待下一个事件**，把 OS 事件线程卡在这里：真机表现就是按键不灵敏，
- * 以及一按键就重启。 */
+ * 回调**不要**再调一次 `prime_sys_get_event()`：中继已经替我们取过事件，
+ * 再调一次会阻塞等待下一个事件，把 OS 事件线程卡在这里。 */
 static volatile unsigned g_in_hook;
 
 /* 槽被完全替换，所以回调必须自己取事件。
@@ -744,11 +740,8 @@ static void pump(void)
     /* 一帧内多次 nb_key() 必须给同一个答案（这是 g_polled 的用途），
      * 所以"已抽过"就返回上一份快照。
      *
-     * 但**期间来了新事件就必须重新抽**。以前这里只看 g_polled，而 g_polled
-     * 只有 nb_poll() / nb_delay() 会清；于是"循环里只调 nb_key()、节流交给
-     * 共享库（库内部走 svc sleep）"的应用，从第一次之后快照就永远停在空的
-     * 状态上——按键全被吃掉，而屏幕、渲染、退出码全都正常。真机上 nmarkdown
-     * 就这么"能显示、不响应"了很久。这个条件让任何调用方都不会再卡死：
+     * 但**期间来了新事件就必须重新抽**：g_polled 只有 nb_poll() / nb_delay()
+     * 会清，而"循环里只调 nb_key()、节流交给共享库"的应用永远不会清它。
      * 环里没新事件 = 沿用本帧快照；有新事件 = 立刻重抽。 */
     if (g_polled && g_head == g_tail) return;
     g_polled = 1;
@@ -771,8 +764,8 @@ static void pump(void)
 
 int nb_poll(void) { g_polled = 0; pump(); return g_nkeys + g_npts; }
 int nb_key(void) { pump(); return g_nkeys ? g_keys[0] : NB_KEY_NONE; }
-/* 一帧里可能来了不止一个键。以前只有 nb_key()，多出来的键被静默丢掉——
- * 快速连按（或按住不放）时这就是"按键丢失"的来源。 */
+/* 一帧里可能来了不止一个键。nb_key() 只给第一个，其余的用这两个取——
+ * 快速连按或按住不放时，只取第一个就是"按键丢失"。 */
 int nb_key_count(void) { pump(); return g_nkeys; }
 int nb_key_at(int index)
 {
@@ -928,9 +921,8 @@ int nb_start(void)
         int i2;
 
         /* 1) 还原槽。prime_hook_remove 会按范围 clean 后写回原始 16 字节，
-         *    所以内存里不再残留指向本映像的 trampoline —— 这正是过去
-         *    "退出后约 1/3 概率重启"的来源：脏在 D-cache 里的 trap 在之后
-         *    某次淘汰时被写回内存，槽又变回"跳向已释放的映像"。
+         *    所以内存里不残留指向本映像的 trampoline。若只写 cache 不刷，
+         *    脏行会在之后某次淘汰时被写回内存，槽又变回"跳向已释放的映像"。
          *
          * 2) 等固件里还在我们回调中的线程走完（g_in_hook 归零）。
          *
@@ -958,14 +950,13 @@ int nb_start(void)
     (void)nb_release_resources;
 #else
     /* 注意：bit0 只表示"不要释放**映像**"（由装载器读），
-     * 不能拿来当 arena 的开关——之前混用导致 arena 每次都被留下（1 MB/次）。
+     * 不能拿来当 arena 的开关：那是两个独立的决定。
      * arena 与帧缓冲每次退出都还，与 bit0 无关。 */
     nb_release_resources(0);
 
-    /* 还完之后必须**确实是 0**。以前这一步没有检查，于是"退出时漏了一块"
-     * 只能靠人在真机上看内存指示器才发现。现在漏了就把退出码改成 199——
-     * 装载器会打印 `[loader] <app> returned 199`，一条不需要文件系统的
-     * 硬证据。返回码本来就是 0 的才改，不覆盖应用自己的错误码。 */
+    /* 还完之后必须**确实是 0**。漏了就把退出码改成 199——装载器会打印
+     * `[loader] <app> returned 199`，一条不需要文件系统的证据。
+     * 返回码本来就是 0 的才改，不覆盖应用自己的错误码。 */
     if (nb_leak_bytes() != 0 && g_exit_code == 0) g_exit_code = 199;
 #endif
 
@@ -1061,7 +1052,7 @@ static void nb_release_resources(int keep_arena)
 {
     int i;
 
-    /* 回退块先还：它们不在 arena 里，以前从来没被还过。 */
+    /* 回退块先还：它们不在 arena 里，只能逐块 free。 */
     for (i = 0; i < NB_FW_TRACK; ++i) {
         if (g_fw_block[i] != 0) {
             void *p = g_fw_block[i];

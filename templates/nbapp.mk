@@ -7,7 +7,7 @@
 #     SDK ?= ../../toolchain
 #     include $(SDK)/templates/nbapp.mk
 #
-# `make` produces build/hello.hpappdir/ containing main.py, hello.nso,
+# `make` produces build/hello.hpappdir/ containing main.py, hello.nbe,
 # hello.hpapp, hello.hpappprgm and the icon.  `make deploy` copies it into a
 # mounted calculator volume (CALC=/path/to/C/DATA).
 #
@@ -22,8 +22,8 @@
 
 SDK     ?= ../../toolchain
 # 交叉编译器优先用仓库自带的那份（toolchain/armtc-tools），其次才是 PATH。
-# 以前这一步要求调用者自己 export PATH：在仓库里 `make` 能过、换个 shell 就
-# "arm-none-eabi-gcc: 没有那个文件或目录"，而错误信息指向的是应用而不是环境。
+# 不要求调用者 export PATH：编译器找不到时的报错会指向应用而不是环境，
+# 很难查。
 TOOLS   := $(SDK)/armtc-tools
 ARMCC   ?= $(if $(wildcard $(TOOLS)/arm-none-eabi-gcc),$(TOOLS)/arm-none-eabi-gcc,arm-none-eabi-gcc)
 READELF ?= $(if $(wildcard $(TOOLS)/arm-none-eabi-readelf),$(TOOLS)/arm-none-eabi-readelf,arm-none-eabi-readelf)
@@ -45,7 +45,9 @@ KEYMASK ?= 0
 
 OUT     := build
 ELF     := $(OUT)/$(APP).elf
-NSO     := $(OUT)/$(APP).nso
+# 应用映像的规范后缀是 .nbe（nb executable）；模块是 .nbl（nb library）。
+# .nso 是历史后缀：装载器仍然认（见 nbapp_lib.c），但新构建不再产出。
+NSO     := $(OUT)/$(APP).nbe
 DIR     := $(OUT)/$(APP).hpappdir
 
 SRCS    ?= $(APP).c
@@ -90,16 +92,27 @@ $(ELF): $(SRCS) $(SDK_SRCS) $(SDK)/sdk/platform/nbapp.ld | $(OUT)
 $(NSO): $(ELF) $(SDK)/tools/mknso.py
 	$(PYTHON) $(SDK)/tools/mknso.py $< $@ 1 0 1
 
+# 应用目录默认**只放应用自己**：共享库从 C:\nblibs\ 装载，不随应用分发。
+# 需要私有库（只给这个应用用）时 BUNDLE_MODULES=1，模块会一起拷进目录——
+# 装载器先找应用目录，所以私有库优先于同名共享库。
+BUNDLE_MODULES ?= 0
+
 dir: $(NSO)
 	@mkdir -p $(DIR)
-	@cp -f $(NSO) $(DIR)/$(APP).nso
+	@rm -f $(DIR)/*.nso $(DIR)/*.nbl      # 清掉历史后缀与上一版残留
+	@cp -f $(NSO) $(DIR)/$(APP).nbe
 	@cp -f $(SDK)/templates/hpapp/app.hpapp    $(DIR)/$(APP).hpapp
 	@cp -f $(SDK)/templates/hpapp/app.hpappprgm $(DIR)/$(APP).hpappprgm
 	@cp -f $(SDK)/templates/hpapp/app.hpappnote $(DIR)/$(APP).hpappnote
 	@cp -f $(if $(ICON),$(ICON),$(SDK)/templates/hpapp/icon.png) $(DIR)/icon.png
-	@for m in $(MODULES); do cp -f $$m $(DIR)/ || exit 1; done
+	@if [ -n "$(MODULES)" ]; then \
+	    $(PYTHON) $(SDK)/tools/nbdeps.py $(OUT)/deps.txt $(MODULES) || exit 1; \
+	fi
+	@if [ "$(BUNDLE_MODULES)" = "1" ]; then \
+	    for m in $(MODULES); do cp -f $$m $(DIR)/ || exit 1; done; \
+	fi
 	@$(PYTHON) $(SDK)/tools/gen_stub.py $(SDK)/templates/nbapp_main.py \
-	     $(DIR)/main.py $(APP) $(APP).nso $(ARENA)
+	     $(DIR)/main.py $(APP) $(APP).nbe $(ARENA)
 	@echo "==> $(DIR)/"
 
 # Copy into a mounted volume: make deploy CALC=/mnt/f/.../C/DATA

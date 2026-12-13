@@ -71,8 +71,8 @@ int prime_flush_code_range(void *addr, unsigned bytes)
     uint32_t a = (uint32_t)(uintptr_t)addr;
     uint32_t end = a + bytes;
 
-    /* 刷不了就说刷不了。以前这里退化成"自己拷自己"，它只 clean 地址 0，
-     * 等于什么都没做却报告成功——调用方于是装上一个自己看不见的补丁。 */
+    /* 刷不了就返回 0。任何"看起来成功但只 clean 了地址 0"的降级实现都
+     * 会让调用方装上一个自己看不见的补丁。 */
     if (!prime_cache_ok()) return 0;
 
     for (; a < end; a += 32)
@@ -169,8 +169,8 @@ int prime_hook_install(prime_hook_fn cb)
 void prime_hook_remove(void)
 {
     if (!g_installed) return;
-    /* 这里的 flush 就是"约 1/3 退出重启"的修复点：不刷，原桩只到 cache，
-     * 内存里仍是 trap，而下一次槽调用正发生在映像被释放之后。 */
+    /* 必须刷：不刷的话原桩只到 cache，内存里仍是 trap，而下一次槽调用
+     * 正发生在映像被释放之后。 */
     write_code((void *)PRIME_HOOK_TARGET, saved_code, SLOT_BYTES);
     g_installed = 0;
 }

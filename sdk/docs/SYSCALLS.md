@@ -1,6 +1,6 @@
 # 固件 SVC 一览（路线 A / B 通用内核）
 
-> ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查）**
 
 调用约定：`push {r0}; push {lr}; svc <id>`，参数在 r0–r3，结果在 r0。
 
@@ -27,4 +27,4 @@
 3. 判据：`w7=*(u32*)(ev+28)`，`16`=按下、`0x100000`=抬起；
    `scan = (*(u32*)(ev+32)) >> 16`；触摸 `w7` 为 1/2/8。
 
-公共实现见 `sdk/src/hp_input_hook.c`（`hp_input_start/stop/poll`）。
+公共实现见 `toolchain/sdk/src/hp_input_hook.c`（`hp_input_start/stop/poll`）。

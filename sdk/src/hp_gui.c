@@ -205,7 +205,7 @@ int hp_gui_handle(hp_gui_widget *ws, int n, int etype, const hp_event *ev)
                         w->cur++;
                 } else {
                     /* 先设置焦点，再标记按下：set_focus 会给每个可交互
-                     * widget 赋 state = 0/1，过去会覆盖刚设置的
+                     * widget 赋 state = 0/1，会覆盖刚设置的
                      * 按下标记，导致释放步骤（触发 state == 2 的
                      * widget）永远找不到目标——屏幕上的按钮
                      * 无法被点击 */

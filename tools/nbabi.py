@@ -33,10 +33,10 @@ VERSION RULES (see toolchain/sdk/docs/MODULE-ABI.md)
 
 USAGE
 -----
-    nbabi.py emit  build/x.nso                      # print the record
-    nbabi.py check abi/ build/x.nso [more.nso ...]  # fail on ABI break
-    nbabi.py write abi/ build/x.nso                 # update/seed the ledger
-    nbabi.py diff  abi/x.json build/x.nso           # explain the difference
+    nbabi.py emit  build/x.nbl                      # print the record
+    nbabi.py check abi/ build/x.nbl [more.nbl ...]  # fail on ABI break
+    nbabi.py write abi/ build/x.nbl                 # update/seed the ledger
+    nbabi.py diff  abi/x.json build/x.nbl           # explain the difference
 
 Exit code is 0 when every module is compatible, 1 otherwise.
 """
@@ -52,7 +52,7 @@ HDR2 = 28
 
 
 def read_header(path):
-    """Return (magic, api_version, entries_count, entries) for a .nso file."""
+    """Return (magic, api_version, entries_count, entries) for a module file."""
     with open(path, 'rb') as f:
         blob = f.read(HDR2)
         if len(blob) < 8:
@@ -184,8 +184,8 @@ def symbol_addresses(elf):
 def check_entry_order(rec, elf):
     """The one check that actually proves the entry table's ORDER.
 
-    The .nso stores offsets; the ELF stores symbol addresses.  If, for every
-    ledger name, the .nso's offset for index i equals the ELF address of
+    The container stores offsets; the ELF stores symbol addresses.  If, for every
+    ledger name, the container's offset for index i equals the ELF address of
     entries[i], then index i really is that function.  Anything else (a
     reorder, a swap, a rename) shows up here -- and this is the only place it
     can be caught after the fact, because a count-only comparison cannot see a
@@ -290,7 +290,7 @@ def main(argv):
     p.add_argument('modules', nargs='+')
     p.add_argument('--names', help='comma separated entry names, in order')
     p.add_argument('--elf', help='ELF of one module, to verify entry ORDER '
-                                 '(default: the .nso with .elf swapped in)')
+                                 '(default: the module with .elf swapped in)')
     p.set_defaults(func=cmd_check)
 
     p = sub.add_parser('diff', help='explain the difference for one module')

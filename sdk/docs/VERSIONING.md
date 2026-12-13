@@ -1,14 +1,16 @@
 # 版本管理
 
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查）**
+
 > 规范。实现：根目录 `VERSION`、`toolchain/tools/nbversion.py`、
-> `nbverify` 的版本检查、各模块的 `nbl/abi/*.json`。
+> `nbverify` 的版本检查、各模块的 `toolchain/abi/*.json`。
 
 ## 1. 三个层次，不要混
 
 | 层 | 在哪里 | 管什么 | 谁改 |
 |---|---|---|---|
 | **平台版本** | 根目录 `VERSION`（`X.Y.Z`） | 整个仓库"现在是什么状态" | 每次发布 |
-| **ABI 版本** | `NBL_ABI_MAJOR/MINOR`（`nbapp.h`）、`nbl/abi/<module>.json` | 二进制兼容性：能不能换库不换应用 | 改接口时 |
+| **ABI 版本** | `NBL_ABI_MAJOR/MINOR`（`nbapp.h`）、`toolchain/abi/<module>.json` | 二进制兼容性：能不能换库不换应用 | 改接口时 |
 | **包版本** | `packages/<name>-<ver>/pkg.cfg` | 每个应用/载荷自己的版本 | 发新包时 |
 
 三者**不是**同一个数字，也不要求同步。应用可以停在 `1.2`，而平台已经是 `0.7.0`。
