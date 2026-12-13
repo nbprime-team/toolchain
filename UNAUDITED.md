@@ -46,7 +46,7 @@
 
 ### C. 文档：**已由 LCD 人工审查**
 
-文档已全部人工审阅，状态标在各文件头（`LCD 已人工审查`）。其中三类需要后续动作：
+文档已全部人工审阅，状态标在各文件头（`已人工审查`）。其中三类需要后续动作：
 
 | 标记 | 文件 | 处理 |
 |---|---|---|
@@ -62,12 +62,13 @@
 
 ## 三、本轮新增或改动的全部文件
 
-共 119 个：
+共 133 个：
 
 | 文件 | 行数 |
 |---|---|
+| `nb-code/PRIME-NOTES.md` | 71 |
 | `nb-freetype/Makefile` | 39 |
-| `nb-freetype/README.md` | 114 |
+| `nb-freetype/README.md` | 116 |
 | `nb-freetype/calc/nbfreetype_ftmodule.h` | 7 |
 | `nb-freetype/demo/Makefile` | 10 |
 | `nb-freetype/demo/nbfreetype.c` | 186 |
@@ -84,7 +85,7 @@
 | `nb-markdown/Makefile.nmd` | 118 |
 | `nb-markdown/Makefile.nmdapp` | 37 |
 | `nb-markdown/Makefile.probe` | 10 |
-| `nb-markdown/README.md` | 66 |
+| `nb-markdown/README.md` | 69 |
 | `nb-markdown/app/nb-markdown.c` | 729 |
 | `nb-markdown/app/nbmd.c` | 720 |
 | `nb-markdown/app/nmdprobe.c` | 65 |
@@ -98,24 +99,35 @@
 | `nb-markdown/port/nmd_shaper.cpp` | 180 |
 | `nb-markdown/port/nmd_softfp.cpp` | 135 |
 | `nb-markdown/port/prime_upsilon_main.cpp` | 287 |
+| `nb-package-index/PACKAGES-DESIGN.md` | 36 |
 | `nb-package-index/PACKAGES.md` | 134 |
 | `nb-package-index/README.md` | 55 |
 | `nb-package-index/REPO_LAYOUT.md` | 34 |
+| `nb-package-index/packages/apps/cube3d-1.0/payload/cube3d.hpappdir/icon.png` | 17 |
 | `nb-package-index/packages/apps/cube3d-1.0/payload/cube3d.hpappdir/main.py` | 196 |
+| `nb-package-index/packages/apps/graph-1.0/payload/graph.hpappdir/icon.png` | 21 |
 | `nb-package-index/packages/apps/graph-1.0/payload/graph.hpappdir/main.py` | 196 |
+| `nb-package-index/packages/apps/keymon-1.0/payload/keymon.hpappdir/icon.png` | 18 |
 | `nb-package-index/packages/apps/keymon-1.0/payload/keymon.hpappdir/main.py` | 196 |
 | `nb-package-index/packages/apps/nb-markdown-0.1/payload/nb-markdown.hpappdir/doc.md` | 45 |
+| `nb-package-index/packages/apps/nb-markdown-0.1/payload/nb-markdown.hpappdir/icon.png` | 10 |
 | `nb-package-index/packages/apps/nb-markdown-0.1/payload/nb-markdown.hpappdir/main.py` | 196 |
+| `nb-package-index/packages/apps/paint-1.0/payload/paint.hpappdir/icon.png` | 21 |
 | `nb-package-index/packages/apps/paint-1.0/payload/paint.hpappdir/main.py` | 196 |
+| `nb-package-index/packages/apps/suika-1.0/payload/suika.hpappdir/icon.png` | 21 |
 | `nb-package-index/packages/apps/suika-1.0/payload/suika.hpappdir/main.py` | 196 |
+| `nb-package-index/resources/prime-sans/readme.md` | 47 |
 | `nb-package-index/scripts/sync_examples.py` | 33 |
 | `nb-package-index/src/README.md` | 19 |
-| `nb-package-index/src/apps/cube3d/Makefile` | 11 |
+| `nb-package-index/src/apps/cube3d/Makefile` | 12 |
 | `nb-package-index/src/apps/cube3d/cube3d.c` | 301 |
+| `nb-package-index/src/apps/cube3d/icon.png` | 17 |
 | `nb-package-index/src/apps/fwfont/Makefile` | 3 |
 | `nb-package-index/src/apps/fwfont/fwfont.c` | 48 |
-| `nb-package-index/src/apps/graph/Makefile` | 5 |
-| `nb-package-index/src/apps/keymon/Makefile` | 5 |
+| `nb-package-index/src/apps/graph/Makefile` | 6 |
+| `nb-package-index/src/apps/graph/icon.png` | 21 |
+| `nb-package-index/src/apps/keymon/Makefile` | 6 |
+| `nb-package-index/src/apps/keymon/icon.png` | 18 |
 | `nb-package-index/src/apps/markdown/Makefile` | 9 |
 | `nb-package-index/src/apps/markdown/README.md` | 6 |
 | `nb-package-index/src/apps/markdown/markdown.c` | 289 |
@@ -136,13 +148,13 @@
 | `nb-pkg/nb_pkg/net.py` | 81 |
 | `nb-pkg/tests/test_device.py` | 95 |
 | `nb-pkg/tests/test_nbpkg.py` | 119 |
-| `primeshim/NOTES-fidelity.md` | 72 |
+| `primeshim/NOTES-fidelity.md` | 74 |
 | `primeshim/src/system_shim.c` | 1146 |
-| `toolchain/GUIDE.md` | 417 |
+| `toolchain/GUIDE.md` | 418 |
 | `toolchain/README.md` | 146 |
-| `toolchain/UNAUDITED.md` | 191 |
+| `toolchain/UNAUDITED.md` | 202 |
 | `toolchain/VERSIONS.md` | 135 |
-| `toolchain/WORKSPACE.md` | 79 |
+| `toolchain/WORKSPACE.md` | 85 |
 | `toolchain/abi/libmath.json` | 12 |
 | `toolchain/abi/nb-freetype.json` | 18 |
 | `toolchain/abi/nblua.json` | 13 |
@@ -157,13 +169,14 @@
 | `toolchain/examples/modules/nbui/nbui.h` | 99 |
 | `toolchain/sdk/Makefile` | 18 |
 | `toolchain/sdk/README.md` | 148 |
-| `toolchain/sdk/docs/FIRMWARE-SERVICES.md` | 81 |
+| `toolchain/sdk/docs/FIRMWARE-SERVICES.md` | 82 |
 | `toolchain/sdk/docs/FIRMWARE-SIGNATURES.md` | 348 |
-| `toolchain/sdk/docs/MODULE-ABI.md` | 154 |
-| `toolchain/sdk/docs/PITFALLS.md` | 195 |
-| `toolchain/sdk/docs/STYLE.md` | 47 |
+| `toolchain/sdk/docs/MODULE-ABI.md` | 153 |
+| `toolchain/sdk/docs/PITFALLS.md` | 197 |
+| `toolchain/sdk/docs/STYLE.md` | 49 |
 | `toolchain/sdk/docs/SYSCALLS.md` | 30 |
-| `toolchain/sdk/docs/VERSIONING.md` | 63 |
+| `toolchain/sdk/docs/VERSIONING.md` | 65 |
+| `toolchain/sdk/docs/hook_abi.md` | 92 |
 | `toolchain/sdk/include/nbapp.h` | 361 |
 | `toolchain/sdk/src/hp_gfx.c` | 763 |
 | `toolchain/sdk/src/hp_gui.c` | 300 |
@@ -172,6 +185,7 @@
 | `toolchain/sdk/src/nbapp/nbapp_lib.c` | 357 |
 | `toolchain/sdk/src/nbapp/nbapp_libc.c` | 139 |
 | `toolchain/sdk/src/prime_hook.c` | 189 |
+| `toolchain/sdk/src/unifont/readme.md` | 46 |
 | `toolchain/sdk/test/host_test.c` | 185 |
 | `toolchain/templates/module.mk` | 113 |
 | `toolchain/templates/nbapp.mk` | 140 |

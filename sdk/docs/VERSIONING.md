@@ -1,6 +1,6 @@
 # 版本管理
 
-> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查）**
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查）**
 
 > 规范。实现：根目录 `VERSION`、`toolchain/tools/nbversion.py`、
 > `nbverify` 的版本检查、各模块的 `toolchain/abi/*.json`。
@@ -58,8 +58,8 @@
 
 ```bash
 cat VERSION                                   # 当前平台版本
-python3 toolchain/tools/nbversion.py          # 汇总：平台 + 各模块 ABI + 工具链基线
-python3 toolchain/tools/nbversion.py --check  # 门禁：格式、单调性、与 ledger 一致性
+nb version          # 汇总：平台 + 各模块 ABI + 工具链基线
+nb version --check  # 门禁：格式、单调性、与 ledger 一致性
 ```
 
 `nbverify` 会调用 `--check`；`make dist` 把 `VERSION` 一起打进去。

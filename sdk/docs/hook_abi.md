@@ -1,6 +1,6 @@
 # Suika v4 使用的 PureDOOM 输入钩子 ABI
 
-> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查，待迁移）**
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查，待迁移）**
 
 源自所提供的 `puredoom.elf` 反汇编。
 

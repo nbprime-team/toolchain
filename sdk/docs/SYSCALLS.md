@@ -1,6 +1,6 @@
 # 固件 SVC 一览（路线 A / B 通用内核）
 
-> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查）**
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查）**
 
 调用约定：`push {r0}; push {lr}; svc <id>`，参数在 r0–r3，结果在 r0。
 

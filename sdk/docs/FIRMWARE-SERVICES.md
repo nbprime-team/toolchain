@@ -1,6 +1,6 @@
 # 固件服务地址表（20250915-Backdoor）
 
-> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查）**
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查）**
 
 > 生成工具：`primeshim/tools/fw_map.py`（从 `armfir.elf` + `PRIME_OS.ROM` 直接读出，不是抄的）
 > 全量清单：`primeshim/build/fw/firmware-services.csv` —— **742 个服务**，含 id、桩地址、桩形态、veneer 目标、handler 地址、名字。

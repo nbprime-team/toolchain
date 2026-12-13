@@ -117,7 +117,7 @@ poll 直到拿不到事件。
 
 **规则**：入口只能**在末尾追加**，追加时抬 minor。构建期由
 `nblpack --abi-ledger` 对照 `toolchain/abi/<module>.json` 拒绝重排/删除；
-验证期 `nbabi.py check` 再用 ELF 符号表核对顺序。
+验证期 `nb abi` 再用 ELF 符号表核对顺序。
 
 ### 4.2 应用装上新库后随机崩溃
 

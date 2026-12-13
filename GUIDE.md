@@ -1,6 +1,6 @@
 # nbapp 开发指南
 
-> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查，待迁移）**
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查，待迁移）**
 
 > HP Prime G1（ARM926EJ-S，无 MMU，ARMv5TEJ 软浮点）上的原生应用开发。
 > 一个应用 = **一个 `nb_main()` 函数 + 三行 Makefile**。装载器、入口点、堆、
@@ -24,7 +24,7 @@
 
 ```bash
 # 0) 环境自检（会真的生成并编译一个项目，不只是检查文件存在）
-toolchain/tools/nbdoctor.sh
+nb doctor
 
 # 1) 新建
 toolchain/tools/nbnew.py myapp          # 生成 myapp/{myapp.c, Makefile}
@@ -347,7 +347,7 @@ for (;;) {
 ## 8. 构建选项
 
 > 构建不需要预先 `export PATH`：`nbapp.mk` 会优先用仓库自带的
-> `toolchain/armtc-tools`，`mknso.py` / `nblpack.py` 也会自己找到 binutils。
+> `toolchain/armtc-tools`，打包工具也会自己找到 binutils。
 > 换一个干净 shell 直接 `make` 即可。
 
 ```make
@@ -406,9 +406,8 @@ include $(SDK)/templates/nbapp.mk
 
 | 位置 | 内容 |
 |---|---|
+| `toolchain/tools/nb` | **统一入口**：`nb build / verify / rules / abi / version / emu / pkg / new / dist / doctor / repos` |
 | `toolchain/GUIDE.md` | 本文 |
-| `toolchain/tools/nbnew.py` | 脚手架 |
-| `toolchain/tools/nbdoctor.sh` | 自检 |
 | `toolchain/templates/nbapp.mk` | 构建规则（唯一来源） |
 | `toolchain/sdk/include/nbapp.h` | API 头文件（唯一来源） |
 | `toolchain/sdk/src/nbapp/` | 运行时实现 |

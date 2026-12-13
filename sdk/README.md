@@ -1,6 +1,6 @@
 # toolchain/sdk —— Prime 用户程序 SDK
 
-> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查，待重写）**
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查，待重写）**
 
 工作区内的**唯一权威源**：应用、模块、移植项目都引用本目录，不各自保留副本。
 

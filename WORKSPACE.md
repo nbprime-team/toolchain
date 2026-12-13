@@ -1,6 +1,6 @@
 # 工作区结构
 
-> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查）**
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查）**
 
 > `nbprime-team` 是 **GitHub 组织**，不是一个仓库。工作区**也不是仓库**：
 > 它只是一个约定——各仓库 clone 在同一层目录下，入口是 `toolchain/tools/nb`。

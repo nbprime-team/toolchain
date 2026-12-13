@@ -1,6 +1,6 @@
 # 模块 ABI 与版本语义
 
-> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（LCD 已人工审查）**
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查）**
 
 > 适用对象：所有通过 `nblpack.py` 打包、由 `nb_lib_open*()` 装载的 `.nbl` 模块。
 > 本文是**规范**，不是说明。实现见 `toolchain/tools/nblpack.py`、
@@ -70,10 +70,10 @@ nblpack: REFUSING: nbui breaks its ABI ledger (toolchain/abi/nbui.json)
 | 时机 | 检查 | 命令 |
 |---|---|---|
 | 构建 | 入口顺序/数量/版本 vs ledger | `nblpack.py --abi-ledger`（`toolchain/templates/module.mk` 默认开启） |
-| 全量验证 | 已构建模块仍与 ledger 一致，**且入口顺序用 ELF 符号表验证** | `nbverify` → `nbabi.py check toolchain/abi <modules>` |
+| 全量验证 | 已构建模块仍与 ledger 一致，**且入口顺序用 ELF 符号表验证** | `nb abi`（`nb verify` 里也会跑） |
 
 为什么验证要看 ELF：容器里只有偏移，没有名字，**只比较数量是看不出重排的**
-（排列有 n! 种，数量只有一个）。`nbabi.py check` 会用 `arm-none-eabi-nm`
+（排列有 n! 种，数量只有一个）。`nb abi` 会用 `arm-none-eabi-nm`
 取 ELF 里 `entries[i]` 的地址，与容器里第 i 个偏移比对——不等就是重排。
 即使某次构建漏掉了 `--abi-ledger`，这一关仍然能抓住。
 
@@ -81,8 +81,8 @@ nblpack: REFUSING: nbui breaks its ABI ledger (toolchain/abi/nbui.json)
 `nblua`、`libmath`。
 
 ```bash
-python3 toolchain/tools/nbabi.py check toolchain/abi nb-freetype/build/nb-freetype.nbl
-python3 toolchain/tools/nbabi.py emit  nb-freetype/build/nb-freetype.nbl --names ...
+nb abi              # 检查所有已构建模块与 ledger 是否一致
+nb version --check  # 版本一致性
 ```
 
 ## 5. 库的划分
