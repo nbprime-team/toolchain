@@ -9,15 +9,33 @@
 
 /* ---------------- PRIMELOG ring ---------------- */
 struct hp_log_ring __hp_log = { "PRIMELOG", 0, {0} };
+/* tcc.log 句柄：每轮编译打开一次（"w" 截断）、编译结束即关闭。
+ * tcc.elf 常驻并跨运行复用（main.py 的 tcc.slot），static 会一直活着——
+ * 若不关闭，第一轮打开的句柄会被永久持有：main.py 在成功运行后删除
+ * tcc.log，之后的编译都写进一个已删除文件的陈旧句柄，崩溃诊断再也看不到
+ * 新内容；而旧的“每轮重新加载 tcc.elf”流程里，每份被遗弃的映像都各自
+ * 永久占着一个固件文件句柄。 */
 static HP_FILE *hp_logf;
+
+static void hp_ring_write(const char *s)
+{
+    while (*s) {
+        __hp_log.data[__hp_log.count & 32767] = *s++;
+        __hp_log.count++;
+    }
+}
+
+static void hp_log_close(void)
+{
+    if (hp_logf) {
+        fclose(hp_logf);
+        hp_logf = NULL;
+    }
+}
 
 void hp_log_write(const char *s)
 {
-    const char *p = s;
-    while (*p) {
-        __hp_log.data[__hp_log.count & 32767] = *p++;
-        __hp_log.count++;
-    }
+    hp_ring_write(s);
     /* 尽力而为：持久化到 tcc.log，这样在 crash+reboot 之后仍能
        读回最后的输出（见 main.py） */
 #if 1
@@ -981,7 +999,15 @@ static void hp_tcc_thread(void)
     hp_stage_marker("S4");   /* 到达这里 = 线程成功启动 */
     code = main(hp_argc, hp_argv);
     printf("T3:main returned %d\n", code);
-    printf("TCC_DONE:%d\n", code);
+    /* 先把本轮 tcc.log 关掉，再发 TCC_DONE：main.py 一看到 TCC_DONE 就
+     * 可能删除 tcc.log，此时句柄必须已经释放。TCC_DONE 只进 ring，
+     * 不再重新打开 tcc.log。 */
+    hp_log_close();
+    {
+        char b[32];
+        snprintf(b, sizeof b, "TCC_DONE:%d\n", code);
+        hp_ring_write(b);
+    }
     /* 从线程函数返回即结束该固件线程 */
 }
 
@@ -989,6 +1015,9 @@ int hp_c_main(void)
 {
     struct hp_config *cfg = (struct hp_config *)hp_config_ptr;
 
+    /* 常驻 tcc.elf 的新一轮编译：上一轮若异常结束没关掉 tcc.log，
+     * 这里关掉，下一次输出会以 "w" 重新打开（每轮一份干净的 tcc.log） */
+    hp_log_close();
     hp_argc = 0;
     hp_argv = NULL;
     hp_stage_marker("S2");

@@ -528,12 +528,22 @@ int main(void);
 #define HP_MAIN_STACK_SIZE 16384
 
 /* 仅被下方的 naked asm 引用：保持它存活。
- * 注意：不要在这里把 malloc 出的 stack 指针缓存进 static —— TCC
- * linker 对混合 GCC/TCC object 的 .bss 布局可能把 runtime static
- * 放到与用户程序 static 相同的地址（已观察到：demo 的 widget
- * cursor 字段与 cache word 撞车，拿到了 stack-top 的值）。改为
- * 每次运行都 malloc，并接受每次运行 16KB 的固件 heap 开销。 */
-static unsigned g_prog_top;     /* 程序 stack top，供 hp_exit_trace 使用 */
+ * 每次运行都 malloc 一块新 stack（不跨运行缓存：TCC linker 对混合
+ * GCC/TCC object 的 .bss 布局曾让一个缓存 stack 的 runtime static 与
+ * 用户程序 static 撞车——demo 的 widget cursor 拿到了 stack-top 的值）。
+ * 退出时由 hp_main_stack_release() 归还（见下）——以前这里"接受每次
+ * 运行 16KB 的固件 heap 开销"，即每跑一次程序就永久泄漏 16KB+64。
+ *
+ * 块内布局（p = 固件 malloc 返回值，只保证 4 对齐）：
+ *   [p .. base)                24..31 byte 余量，其中 base-8/base-4 存
+ *                              {p, p ^ HP_STACK_COOKIE}，供退出时校验后释放
+ *   [base .. base+SIZE)        程序 stack（自顶向下增长）
+ *   [base+SIZE .. +8)          hp_entry 的 2-word teardown pair
+ * base = (p+31) & ~7 ∈ [p+24, p+31]，所以 base-8 >= p+16 一定在块内，
+ * 且位于 stack 最低地址之下（只有 stack 溢出才会碰到它）。 */
+#define HP_STACK_COOKIE 0x5A17C0DEu
+
+static unsigned g_prog_top;     /* 程序 stack base（最低地址），退出时用来找回块 */
 
 static unsigned hp_main_stack_top(void) __attribute__((used));
 static unsigned hp_main_stack_top(void)
@@ -549,8 +559,30 @@ static unsigned hp_main_stack_top(void)
      * 没有 metadata，所以每个测试仍然通过。 */
     unsigned char *p = (unsigned char *)malloc(HP_MAIN_STACK_SIZE + 64);
     unsigned top = ((unsigned)p + 31) & ~7u;
+    ((unsigned *)top)[-2] = (unsigned)p;
+    ((unsigned *)top)[-1] = (unsigned)p ^ HP_STACK_COOKIE;
     g_prog_top = top;
     return top + HP_MAIN_STACK_SIZE;
+}
+
+/* 归还本次运行的程序 stack。只能在 hp_entry 已切回 debug stack 之后调用
+ * （不能释放自己正踩着的 stack：固件 free 可能往块里写 free-list 元数据）。
+ * 先校验：g_prog_top 若被（上文那类 .bss 撞车或 stack 溢出）踩坏，宁可
+ * 泄漏这 16KB 也绝不把垃圾指针交给固件 free——那会破坏固件 heap。 */
+void hp_main_stack_release(void) __attribute__((used));
+void hp_main_stack_release(void)
+{
+    unsigned top = g_prog_top, p;
+    g_prog_top = 0;
+    if (!top || (top & 7u))
+        return;
+    p = ((unsigned *)top)[-2];
+    if (((unsigned *)top)[-1] != (p ^ HP_STACK_COOKIE))
+        return;                                 /* cookie 坏了：不碰 */
+    if (((p + 31) & ~7u) != top)
+        return;                                 /* 与布局不符：不碰 */
+    ((unsigned *)top)[-1] = 0;                  /* 防重复释放 */
+    free((void *)p);
 }
 
 #if defined(__arm__)
@@ -618,6 +650,7 @@ __attribute__((naked)) int hp_entry(void)
         "bl hp_exit_trace\n\t"      /* 寄存器 + pair，就在恢复之前 */
         "bl hp_get_a8\n\t"          /* r0 = 从内存取回的 pair base */
         "mov sp, r0\n\t"            /* 回到 debug stack 上的 pair */
+        "bl hp_main_stack_release\n\t" /* 已离开 program stack：归还它（AAPCS 保 r5） */
         "mov r0, r5\n\t"            /* main() 的返回值 */
         "ldmfd sp!, {r4, r5, r6, r7, r8, r9, r10, r11, ip, lr}\n\t"
         "mov sp, ip\n\t"            /* 恢复原始 debug sp */
