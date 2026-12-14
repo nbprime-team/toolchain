@@ -1,21 +1,24 @@
-# toolchain/examples —— 接口性示例
+# toolchain/examples —— 一类 API 对一个例子
 
-> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash**（未人工审查）
+> 完整开发指南：[`GUIDE.md`](../GUIDE.md) ｜ 范例级应用在 `nb-package-index/examples/`
+> 每个例子**只**演示 `nbapp.h` 的一组 API；全部自我超时；退出路径零 `free`。
+> 需要触摸/整帧游戏/共享库的场景看右列"完整形态"。
 
-本目录放**接口性示例**：用**最小程序**验证"工具链 / C API 契约"能否被正确使用。
-与之相对，**工程性示例**（完整应用，有实际功能）在 [`app-collection/`](../../../app-collection/)。
+| API 组（nbapp.h） | 例子 | 证明什么 | 完整形态在 |
+|---|---|---|---|
+| 图形原语 + 定位文字 | [`screen/`](screen/) | `cls pixel line fill frame circle fill_circle text printf_at` | `paint` |
+| 行打印（PRINT 语义） | [`print/`](print/) | `print print_at print_color print_clear printf` | `graph` |
+| 整帧渲染 | [`frame/`](frame/) | `fb present`（HUD 直接画屏幕不被覆盖） | `cube3d` `life` |
+| 键盘轮询（零补丁） | [`input/`](input/) | `key wait_key_ms key_mask input_events` | `graph` |
+| 触摸（事件钩子） | ——（走 `input`+指针说明） | 见 `nbpi` `paint`/`cube3d` | `paint` |
+| 时间 | [`time/`](time/) | `delay millis` | 所有动画类 |
+| 内存 | [`mem/`](mem/) | `alloc free heap_used/size/peak`、失败是正常返回 | —— |
+| 文件 | [`fileapi/`](fileapi/) | `open read write size close`，返回值全判 | `nbhello`（读字体面） |
+| 固件 BDF 字体 | [`fwfont/`](fwfont/) | `fwfont_attach_scan text_fw`，回落安全 | `fwfont`（nbpi/tools） |
+| 共享库装载 | ——（见 `nbpi` `nbhello`） | `lib_open lib_entry lib_close` | `nbhello` `nbdash` |
 
-| 示例 | 验证什么 | 命令 |
-|---|---|---|
-| [`api-probe/`](api-probe/) | **C API/ABI 契约**：同一份 `probe.c` 在 PC gcc 与 ARM gcc 下 **0 警告**编译，且编译期 ABI 断言成立（覆盖 `prime-tcc` 的 13 个公开头文件） | `make -C toolchain/examples/api-probe check` |
-| [`hello-arm/`](hello-arm/) | **工具链最小闭环**：交叉编译 → 汇编 → 链接（newlib + nosys）→ 检查 ELF 架构 | `make -C toolchain/examples/hello-arm` |
-
-两者的共同点：**只验证接口，不实现功能**；产物不落地（或落在临时目录）。
-工程性示例（如 `app-collection/examples/suika`）才会产出真正可上机的 `.hpappdir`。
-
-## 前置
+## 跑一个
 
 ```bash
-make -C toolchain bootstrap      # 或 setup + verify
-source toolchain/scripts/env.sh
+cd screen && make            # -> build/screen.hpappdir/
 ```

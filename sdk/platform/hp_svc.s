@@ -58,6 +58,15 @@ hp_svc_filesize:                    /* svc 0x100cb: filesize(fd) */
     push {lr}
     svc 0x100cb
 
+    .globl hp_svc_getkeystate
+hp_svc_getkeystate:                 /* svc 0x10034: GetSysKeyState(void *block)
+                                     * Takes a POINTER to a 4-byte (2 x u16)
+                                     * block -- recovered from the handler's
+                                     * disassembly, not guessed. */
+    push {r0}
+    push {lr}
+    svc 0x10034
+
     .globl hp_svc_malloc
 hp_svc_malloc:                      /* svc 0x10037: malloc(n) */
     push {r0}
@@ -99,6 +108,30 @@ hp_svc_get_event:                   /* svc 0x1003f: get_event(ev) (blocking) */
     push {r0}
     push {lr}
     svc 0x1003f
+
+    .globl hp_svc_get_pend_event
+hp_svc_get_pend_event:              /* svc 0x10040: 非阻塞取一个挂起事件（不阻塞、不装钩子）*/
+    push {r0}
+    push {lr}
+    svc 0x10040
+
+    .globl hp_svc_test_pend_event
+hp_svc_test_pend_event:             /* svc 0x10046: 非阻塞探测 + 处理挂起事件 */
+    push {r0}
+    push {lr}
+    svc 0x10046
+
+    .globl hp_svc_clear_all_events
+hp_svc_clear_all_events:            /* svc 0x1004a: 清空所有挂起事件 */
+    push {r0}
+    push {lr}
+    svc 0x1004a
+
+    .globl hp_svc_test_key_event
+hp_svc_test_key_event:              /* svc 0x1004b: 处理挂起按键，掩码写入 out+8 */
+    push {r0}
+    push {lr}
+    svc 0x1004b
 
     .globl hp_svc_create_thread
 hp_svc_create_thread:               /* svc 0x10000: create_thread(fn, arg, stack) */

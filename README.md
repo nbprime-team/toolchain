@@ -1,6 +1,7 @@
 # toolchain
+> 写应用请直接看 [`GUIDE.md`](GUIDE.md)。
 
-> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash**（LCD 已人工审查）
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查）**
 
 Nbprime 组织的**基础设施层**：为 HP Prime G1（ARM926EJ-S / ARMv5TEJ，软浮点）
 提供**离线、可复现**的交叉编译环境，并以 `sdk/` 承载所有 Prime 用户程序的
@@ -58,28 +59,27 @@ make host-check    # 主机（PC）工具链基线：宿主 gcc/make/python3/bin
 
 ```text
 toolchain/
-├── README.md / VERSIONS.md      # 本文件 / 版本基线与实测记录
+├── README.md / VERSIONS.md / WORKSPACE.md / UNAUDITED.md
+├── VERSION                      # 平台版本
+├── repos.txt                    # 组件清单（nb repos 自检）
 ├── Makefile                     # setup / verify / host-check / env / versions / clean-tools
-├── .gitignore                   # 忽略解包产物、.deb 缓存与生成的包装层
-├── scripts/
-│   ├── setup-toolchain.sh       # 解包 .deb + 修权限 + 生成包装层
-│   ├── verify-toolchain.sh      # 21 项端到端验证
-│   ├── check-host.sh            # 主机（PC）工具链基线
-│   └── env.sh                   # 环境导出（bash source 或 make env）
-├── examples/
-│   ├── api-probe/               # 接口示例：API/ABI 探针（PC 与 ARM 两端编译）
-│   ├── hello-arm/               # 接口示例：工具链最小闭环
-│   ├── keys/                    # 接口示例：原生按键钩子（显示原始字段，核对 ABI）
-│   ├── touch/                   # 接口示例：原生触摸钩子（显示坐标与动作）
-│   └── app-common/              # 应用公共运行支撑（app-collection 的工程 include 它）
-├── templates/
-│   └── app.mk                   # 应用 Makefile 的公共片段（app-collection 的工程 include 它）
-├── sdk/                         # C 核心库（唯一权威源），按抽象层次分三层：
-│   ├── include/                 #   L0 契约层：公共头（prime.h、stdbool.h、hp_*.h、prime_hook.h）
-│   ├── src/                     #   L1 实现层：hp_*.c、prime_hook.c
-│   ├── platform/                #   L2 平台层：prime_input.S（SVC 包装）、prime_dyn.ld（链接脚本）
-│   └── docs/                    #   文档：hook_abi.md
-├── armtc/                       # *.deb（缓存）+ root/（解包结果）
+├── scripts/                     # 解包、验证、主机检查、环境导出
+├── templates/                   # 唯一的构建规则
+│   ├── nbapp.mk                 #   应用（链接 → NBE 映像 → .hpappdir）
+│   ├── nbapp_main.py            #   装载器脚本模板
+│   ├── module.mk / module.ld    #   可装载模块（NBL2）
+│   └── app.mk / link.ld         #   hp_* 底层面的旧式工程
+├── tools/                       # 构建与门禁
+│   ├── nb                       #   工作区统一入口
+│   ├── nbverify.sh / nbrules.sh #   全量验证 / 静态规则
+│   ├── nbabi.py / nbversion.py  #   模块 ABI ledger / 版本一致性
+│   ├── nblpack.py / mknso.py    #   模块打包 / 应用打包
+│   ├── nbdeps.py                #   从模块头读依赖
+│   └── nbnew.py / nbdist.sh / nbdoctor.sh / gen_stub.py / nmpack.py
+├── abi/                         # 模块 ABI ledger（<module>.json）
+├── sdk/                         # SDK（唯一权威源，见 sdk/README.md）
+├── examples/                    # 一类 API 一个例子；modules/ 下是模块范例
+├── armtc/                       # *.deb（缓存）+ root/（解包结果，不入库）
 └── armtc-tools/                 # 生成的包装层（不入库，make tools 可重建）
 ```
 
@@ -110,35 +110,10 @@ toolchain/
 | `make env` / `make versions` | 打印可 eval 的环境 / 版本矩阵 |
 | `make clean-tools` | 删除可再生的包装层 |
 
-## C 核心库（`sdk/`）
+## SDK（`sdk/`）
 
-`sdk/` 是所有 Prime 用户程序的公共构建件（详见 [sdk/README.md](sdk/README.md)），
-按抽象层次分三层 + 文档：
-
-| 层 | 目录 | 内容 |
-|---|---|---|
-| L0 契约层 | `include/` | `prime.h`、`stdbool.h`、`prime_hook.h`、`hp_*.h` |
-| L1 实现层 | `src/` | `hp_rt.c`、`hp_string.c`、`hp_math.c`、`hp_gfx.c`、`hp_input.c`、`prime_hook.c` |
-| L2 平台层 | `platform/` | `prime_input.S`（SVC 包装）、`prime_dyn.ld`（链接脚本） |
-| 文档 | `docs/` | `hook_abi.md` |
-
-引用：`-I$(SDK)/sdk/include`、`-T$(SDK)/sdk/platform/prime_dyn.ld`。
-
-> ⚠️ 各模块的实现缺漏（108 个 `hp_*` 函数、多个整模块无 `.c`）已逐条登记在
-> [sdk/README.md §3](sdk/README.md)。
-
-## 接口示例（API/ABI 探针）
-
-`examples/api-probe/` 用**同一份 `probe.c`** 在宿主 gcc 与 ARM 交叉 gcc 下编译，
-覆盖 C 核心库的全部 13 个公开头文件并做编译期 ABI 断言：
-
-```bash
-source toolchain/scripts/env.sh
-make -C toolchain/examples/api-probe check    # 两端应 0 警告通过
-```
-
-只做**编译**验证（不链接）：`hp_*` 的已就位实现在 `sdk/`，缺失部分见
-[../prime-tcc/STATUS.md](../prime-tcc/STATUS.md)。
+两个面：应用用 `nbapp`（`sdk/include/nbapp.h` + `src/nbapp/`），底层的 `hp_*` C 库
+供 TCC 运行时与旧移植使用。分层、模块清单与引用方式见 [sdk/README.md](sdk/README.md)。
 
 ## 典型使用
 
@@ -166,7 +141,6 @@ arm-none-eabi-gcc -mcpu=arm926ej-s -marm -mfloat-abi=soft --specs=nosys.specs -o
 
 ## 维护约定
 
-1. 任何"可用/已修复"的结论必须附 `make verify` 的真实输出；
+1. "可用"的结论必须附 `make verify` 的真实输出；
 2. 升级工具链须同步更新 `VERSIONS.md` 的版本与 SHA256；
-3. **不维护** `nbprime/`（已废弃，不作构建来源）；
-4. 改包装层、目标参数或 `sdk/` 后，复验 `prime-tcc/`、`app-collection/`。
+3. 改包装层、目标参数或 `sdk/` 后，跑 `nb verify`（含模块 ABI 与 VFP 门禁）。

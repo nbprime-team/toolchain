@@ -1,0 +1,25 @@
+# 工作区组件清单。格式：<目录> <origin> <默认分支> <标志> <职责>
+#
+# 工作区**不是一个仓库**：它只是一个约定——各仓库 clone 在同一层目录下，
+# 入口是 toolchain/tools/nb。这份清单由 `nb repos` 自检。
+#
+# origin 写 "-" 表示"仓库尚未在 GitHub 上创建"，`./nb repos` 会提示。
+# 标志：
+#   ro   只读：不检查未提交改动（人类所有 / 归档）
+#   new  新建仓库：还没有 origin，首次推送时用这里的地址
+#
+# `./nb repos` 按这张表自检：目录存在、是 git 仓库、origin 一致、无未提交改动。
+toolchain            https://github.com/nbprime-team/toolchain.git       package-format   -    交叉工具链、SDK、构建模板、构建门禁
+primeshim            https://github.com/nbprime-team/primeshim.git       main             -    真固件模拟器（含 nbrun.py）
+nb-pkg               https://github.com/nbprime-team/nb-pkg.git          main             -    包管理器（可单独 clone）
+nb-package-index     https://github.com/nbprime-team/nb-package-index.git package-format  -    包索引与载荷
+nb-freetype          https://github.com/nbprime-team/nb-freetype.git     main             new  FreeType 渲染器模块
+nb-lang              https://github.com/nbprime-team/nb-lang.git         main             new  Lua/TCC 收拢点
+nb-markdown          https://github.com/nbprime-team/nb-markdown.git     main             -    nmarkdown 引擎移植
+nb-code              https://github.com/nbprime-team/nb-code.git         primeshim-bringup -  代码编辑器
+nb-manager           https://github.com/nbprime-team/nb-manager.git      package-format   -    文件管理器
+nb-lang/prime-tcc    https://github.com/nbprime-team/prime-tcc           package-format   -    片上 C 编译器
+nb-lang/prime-lua    https://github.com/nbprime-team/prime-lua.git       package-format   -    Lua 5.4.7
+docs                 https://github.com/nbprime-team/docs.git            emulator-guide   ro   人类所有，AI 只读
+.github              https://github.com/nbprime-team/.github             main             ro   组织 profile，AI 只读
+legacy               https://github.com/nbprime-team/legacy.git          main             ro   只读归档

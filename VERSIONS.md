@@ -1,6 +1,6 @@
 # toolchain 版本基线
 
-> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash**（LCD 已人工审查）
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查）**
 
 本文件记录 `toolchain/` 中本地 ARM 交叉工具链的**可复现基线**：包来源、校验和、
 实测版本、目标架构参数，以及已知的打包布局差异。任何"构建通过"的结论都必须
@@ -107,7 +107,7 @@ GCC 线程模型：`single`；LTO 压缩：`zlib`。
 ## 6. 主机（PC）工具链基线
 
 "PC 平台"在本仓库的定位是：**用宿主 gcc 编译同一份用户代码**（不链接运行，
-见 [../prime-tcc/API_ABI_CONTRACT.md](../prime-tcc/API_ABI_CONTRACT.md)）。
+见 [../nb-lang/prime-tcc/API_ABI_CONTRACT.md](../nb-lang/prime-tcc/API_ABI_CONTRACT.md)）。
 基线由 `make host-check`（`scripts/check-host.sh`）生成，实测值：
 
 | 工具 | 版本 / 取值 |

@@ -1,0 +1,17 @@
+{
+ "module": "nbui",
+ "container": "NBL2",
+ "abi_major": 1,
+ "abi_minor": 0,
+ "entries": [
+  "nbui_version",
+  "nbui_init",
+  "nbui_begin",
+  "nbui_panel",
+  "nbui_label",
+  "nbui_button",
+  "nbui_rule",
+  "nbui_field",
+  "nbui_end"
+ ]
+}

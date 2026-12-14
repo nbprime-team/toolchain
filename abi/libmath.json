@@ -1,0 +1,12 @@
+{
+ "module": "libmath",
+ "container": "NBL1",
+ "abi_major": 0,
+ "abi_minor": 1,
+ "entries": [
+  "nbl_add",
+  "nbl_mul",
+  "nbl_bump",
+  "nbl_api_version"
+ ]
+}

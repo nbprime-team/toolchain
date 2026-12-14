@@ -198,7 +198,7 @@ void hp_rect(int x, int y, int w, int h, hp_color c)
 /* ---- Bresenham 直线，使用 Cohen-Sutherland 对目标裁剪 ----
  * 完全可见的直线直接跳过裁剪循环；随后光栅化器
  * 以纯存储运行（端点保证在内部）。步进顺序
- * 与之前相同的 Bresenham 步序，只是没有逐像素调用。 */
+ * 与逐像素版本相同的 Bresenham 步序，只是省掉逐像素调用。 */
 #define OC_L 1
 #define OC_R 2
 #define OC_B 4
@@ -418,7 +418,7 @@ void hp_fill_triangle(int x0, int y0, int x1, int y1,
 
 /* ---- 实心圆（扫描线，O(r) 边缘步进）----
  * |y| 处的半宽 dx 向中间增大、越过中间后减小；
- * 在行间保持它，把逐行重新扫描（原来的 O(r^2)）变成
+ * 在行间保持它，把逐行重新扫描的 O(r^2) 变成
  * 每行少量自增。 */
 void hp_fill_circle(int cx, int cy, int r, hp_color c)
 {

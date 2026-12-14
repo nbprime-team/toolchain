@@ -23,7 +23,8 @@
 #include "hp_input_svc.h"
 
 /* firmware 的 get_event API slot（svc 0x1003f），PureDOOM 打的同一个 */
-#define HP_FW_EVENT_SLOT 0x307fbfa0u
+#include "hp_fwtable.h"
+#define HP_FW_EVENT_SLOT HP_FW_EVENT_SLOT
 
 /* state 地址，由 hp_entry 从 r0 设置；之所以通过一个函数访问，是因为
  * TCC 的 ARM 链接器无法把对全局变量的 GOT 访问重定位 */

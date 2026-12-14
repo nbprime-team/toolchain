@@ -169,5 +169,8 @@ void     hp_svc_sleep(unsigned ms);
 unsigned hp_svc_create_thread(unsigned fn, unsigned arg, unsigned stack);
 unsigned hp_svc_getlcd(unsigned dummy);
 void     hp_svc_get_event(unsigned ev);   /* 阻塞；填充 event 结构体 */
+int      hp_svc_get_pend_event(void *ev); /* 非阻塞取一个挂起事件；0 = 没有 */
+int      hp_svc_test_pend_event(void *ev);/* 非阻塞探测 + 处理挂起事件   */
+void     hp_svc_clear_all_events(void);   /* 清空所有挂起事件            */
 
 #endif /* HP_LIBC_H */
