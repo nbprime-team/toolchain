@@ -728,11 +728,6 @@ static nb_relay_state *relay_create(void)
     sl[0] = NB_SLOT_TRAP;
     sl[1] = tramp_addr;
     prime_privileged_memcpy((void *)(uintptr_t)slot_addr, sl, 8u);
-    /* 写完槽**还要**按 write_code() 的规矩刷一遍：clean D → 失效 I。
-     * prime_privileged_memcpy 自己的收尾是「失效 I → clean D」的倒序，
-     * 真机上写完槽这一步漏掉 = 取指还看到固件原桩（304 版 write_code
-     * 就是 memcpy + 这一刷，所以它行）。 */
-    prime_flush_code_range((void *)(uintptr_t)slot_addr, 8u);
 
     if (*(const uint32_t *)(uintptr_t)slot_addr != NB_SLOT_TRAP) return 0;
     if (*(const uint32_t *)(uintptr_t)(slot_addr + 4u) != tramp_addr) return 0;
