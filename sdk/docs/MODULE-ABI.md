@@ -130,13 +130,22 @@ if (host->abi < NMD_HOST_ABI) return NMD_E_ABI;   /* 具名拒绝，不越界读
 
 ## 7. 模块放哪里
 
-装载器按顺序找（`nbapp_lib.c`）：
+装载器按顺序找（`nbapp_lib.c`），每个位置都是 `<name>/<version>/<name>.nbl`：
 
 | 顺序 | 位置 | 用途 |
 |---|---|---|
-| 1 | **应用目录** | 私有库：只给这一个应用用，随应用一起装/删 |
-| 2 | `C:\nblibs\` | 共享库：多个应用共用一份，**DATA 之外**，系统"清内存"不会删 |
-| 3 | `\nblibs\` | 同上，不带盘符的写法 |
+| 1 | **应用目录** `<name>/<version>/` | 私有库：只给这一个应用用，随应用一起装/删 |
+| 2 | `C:\nblibs\<name>\<version>\` | 共享库：多个应用共用一份，**DATA 之外**，系统"清内存"不会删 |
+| 3 | `\nblibs\<name>\<version>\` | 同上，不带盘符的写法 |
+
+**版本是模糊匹配**：调用方写 `NBL_VER(major, minor)`，装载器读
+`<name>/versions`（部署工具写的一行一个版本），在同 major、minor ≥ required
+的已装版本里取最高的那个。没有 `versions` 文件时退回旧布局（扁平的
+`C:\nblibs\<name>.nbl` 或应用目录里的 `<name>.nbl`），所以旧安装不会失效。
+模块头里的 `api_version` 仍要过第 4 节的版本检查：目录名只是声明。
+
+**库的私有资源**与库同目录：`<name>/<version>/` 下，模块用宿主给的应用目录
+拼相对路径读取。资源（`C:\nbres\`）走同一形状，见第 9 节。
 
 **应用默认不打包库**。构建时 `MODULES :=` 只用来生成 `deps.txt`（从模块头读出
 名字与版本），打包时写成 `requires = <name>-<version>`，部署时自动补齐。要发
@@ -151,3 +160,33 @@ if (host->abi < NMD_HOST_ABI) return NMD_E_ABI;   /* 具名拒绝，不越界读
 - 只在末尾追加入口：`1.1`、`1.2`……调用方不需要改。
 - 修改已有入口的语义/签名，或删除入口：`2.0`，并同步更新所有调用方的
   `NBL_VER(2, 0)`；旧应用会在装载时被具名拒绝，而不是跑进错误分支。
+
+## 9. 资源
+
+共享资源包（`kind = res`）部署到 `C:\nbres\<name>\<version>\`，格式保持原生
+（TTF/BDF/PNG…），由读它的库按内容嗅探。API：
+
+```c
+nb_res_path("prime-sans", NBL_VER(1, 0), "PrimeSans.ttf", buf, sizeof buf);
+nb_res_open("prime-sans", NBL_VER(1, 0), "PrimeSans.ttf", "rb");
+```
+
+查找顺序：应用目录下的 `<name>/<version>/`（私有）→ `C:\nbres\`（共享），
+版本匹配规则与模块相同（读 `<name>/versions`）。资源包里放什么、怎么打包见
+`nb-package-index/PACKAGES.md`。
+
+## 10. 内存归属
+
+**一个进程一份 arena，映像只借不拥有。**
+
+- arena 由最外层应用在 boot 记录里给出大小（`ARENA :=`），第一次 `nb_alloc()`
+  时向固件要一块连续内存，退出时整块归还；
+- `.nbl` 模块不创建自己的 arena：它通过宿主表里的 `alloc/free/realloc/alloc_size`
+  使用调用方的 arena，返回时按需释放；泄漏由 `nb_leak_bytes()` 检查（非 0 则
+  退出码 199）；
+- `.nbe` 是进程，不是库：**不要用 `.nbe` 调 `.nbe`**。需要复用功能时把它做成
+  `.nbl`。这样可以保证任何时候只有一份 arena，不需要分块、预算或 mark/release；
+- 分配器就是 `nbapp_arena.c`：单块、边界标签、首次适配、合并（约 200 行，
+  8 字节对齐）。它没有全局状态，可移植，宿主侧有 ASan/UBSan 自检；
+- 固件堆只在 arena 给不出时作最后兜底（`nb_alloc_fallbacks()` 计数），退出时
+  逐块归还；正常应用应当为 0。

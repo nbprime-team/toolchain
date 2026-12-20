@@ -15,7 +15,7 @@ ok()   { say "$1" "ok"; pass=$((pass+1)); }
 bad()  { say "$1" "FAIL"; fail=$((fail+1)); }
 
 # ---- 1. 模块 ----
-for m in nb-freetype/build/nb-freetype.nbl nb-lang/lua/build/nblua.nbl toolchain/examples/modules/nbui/build/nbui.nbl toolchain/examples/modules/mini/libmath.nbl; do
+for m in nb-freetype/build/nb-freetype.nbl nb-lang/lua/build/nblua.nbl nb-lang/tcc/build/nbtcc.nbl toolchain/examples/modules/nbui/build/nbui.nbl toolchain/examples/modules/mini/libmath.nbl nb-package-index/src/libs/superchinese/build/superchinese.nbl nb-package-index/src/libs/nbfont/build/nbfont.nbl; do
   if [ -f "$ROOT/$m" ]; then
     ok "module $(basename "$m") $(stat -c%s "$ROOT/$m") B"
   else
@@ -33,7 +33,7 @@ build_all() {
   done
 }
 [ -d "$ROOT/toolchain/examples" ] && build_all "$ROOT/toolchain/examples"
-for sub in src/apps experiments; do
+for sub in src/libs src/apps experiments; do
   [ -d "$ROOT/nb-package-index/$sub" ] && build_all "$ROOT/nb-package-index/$sub"
 done
 
@@ -150,7 +150,10 @@ check_module_abi() {
            "$ROOT/toolchain/examples/modules/nbui/build/nbui.nbl" \
            "$ROOT/nb-markdown/build/nmd/nmd.nbl" \
            "$ROOT/toolchain/examples/modules/mini/libmath.nbl" \
-           "$ROOT/nb-lang/lua/build/nblua.nbl"; do
+           "$ROOT/nb-lang/lua/build/nblua.nbl" \
+           "$ROOT/nb-lang/tcc/build/nbtcc.nbl" \
+           "$ROOT/nb-package-index/src/libs/superchinese/build/superchinese.nbl" \
+           "$ROOT/nb-package-index/src/libs/nbfont/build/nbfont.nbl"; do
     if [ -f "$m" ]; then
       mods+=("$m")
     else
@@ -182,10 +185,30 @@ if [ "$QUICK" = "0" ]; then
   # 依赖模块的应用之前，这里必须先把库同步过去。
   NBLIBS="$ROOT/primeshim/runtime/prime_data/C/nblibs"
   mkdir -p "$NBLIBS"
+  # 新布局：<name>/<version>/<name>.nbl + <name>/versions。版本取自容器头
+  # 的 api_version（major.minor），与装载器读到的一致。
+  sync_mod() {
+    [ -f "$1" ] || return 0
+    python3 - "$1" "$NBLIBS" <<'PY'
+import os, shutil, struct, sys
+src, root = sys.argv[1], sys.argv[2]
+name = os.path.splitext(os.path.basename(src))[0]
+d = open(src, "rb").read(8)
+api = struct.unpack_from("<I", d, 4)[0]
+ver = "%d.%d" % ((api >> 16) & 0xFFFF, api & 0xFFFF)
+nd = os.path.join(root, name)
+os.makedirs(os.path.join(nd, ver), exist_ok=True)
+shutil.copy2(src, os.path.join(nd, ver, os.path.basename(src)))
+vers = sorted(x for x in os.listdir(nd) if os.path.isdir(os.path.join(nd, x)))
+with open(os.path.join(nd, "versions"), "w", encoding="utf-8") as f:
+    for v in vers:
+        f.write(v + "\n")
+PY
+  }
   for m in "$ROOT"/nb-freetype/build/*.nbl "$ROOT"/toolchain/examples/modules/nbui/build/*.nbl \
            "$ROOT"/nb-markdown/build/nmd/*.nbl "$ROOT"/nb-lang/lua/build/*.nbl \
-           "$ROOT"/toolchain/examples/modules/mini/*.nbl; do
-    [ -f "$m" ] && cp -f "$m" "$NBLIBS/" 2>/dev/null
+           "$ROOT"/toolchain/examples/modules/mini/*.nbl "$ROOT"/nb-lang/tcc/build/*.nbl; do
+    sync_mod "$m"
   done
   deploy() { [ -d "$ROOT/$1/build/$(basename "$1").hpappdir" ] && cp -r "$ROOT/$1/build/$(basename "$1").hpappdir" "$DATA/" 2>/dev/null; }
   deploy "nb-package-index/src/apps/nbhello"

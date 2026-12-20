@@ -27,6 +27,10 @@ def stub(ident):
 
 MALLOC = stub(0x10037)
 FREE   = stub(0x1003A)
+FOPEN  = stub(0x1026F)
+FREAD  = stub(0x100D4)
+FSEEK  = stub(0x100CF)
+FCLOSE = stub(0x100CA)
 
 BOOT_MAGIC = 0x4E424150   # 'NBAP'
 MAGIC      = 0x314C424E   # 'NBL1'
@@ -109,8 +113,8 @@ def flush_code(addr, size):
     if not cache_api_ok():
         print("[loader] cache functions not recognised; skipping flush")
         return
-    for a in range(addr, addr + size, 32):
-        call(CLEAN_LINE, a)
+    # DRAIN 是整刷 D-cache（mcr p15,0,r0,c7,c10,4），逐 32 字节 clean-line
+    # 是多余的：真机上每行一次 debug 调用，25 KB 应用要 800 次，启动慢。
     call(DRAIN)
     call(INVALIDATE_I)
 
@@ -119,26 +123,70 @@ def fail(msg):
     print("[loader] " + msg)
 
 
+def utf16le(s):
+    out = bytearray()
+    for ch in s:
+        out.append(ord(ch) & 0xFF)
+        out.append((ord(ch) >> 8) & 0xFF)
+    out.append(0)
+    out.append(0)
+    return out
+
+
+def read_code_direct(blk, code_off, code_size):
+    """Copy the code section straight from the file into blk with the
+    firmware's own fopen/fread.
+
+    The Python path (read_file + wrb) is one debug write per 4 bytes, which
+    is what makes a 25 KB app take seconds on the device.  The firmware can
+    read the file itself; if any call fails we fall back to the Python copy.
+    """
+    path = utf16le("C:\\DATA\\" + APP + ".hpappdir\\" + IMAGE)
+    mode = utf16le("rb")
+    pa = call(MALLOC, (len(path) + 3) & ~3)
+    ma = call(MALLOC, (len(mode) + 3) & ~3)
+    ok = False
+    if pa and ma:
+        try:
+            wrb(pa, path)
+            wrb(ma, mode)
+            fd = call(FOPEN, pa, ma)
+            if fd:
+                call(FSEEK, fd, code_off, 0)
+                n = call(FREAD, blk, 1, code_size, fd)
+                call(FCLOSE, fd)
+                ok = (n == 1)
+        finally:
+            if pa:
+                call(FREE, pa)
+            if ma:
+                call(FREE, ma)
+    return ok
+
+
 def main():
     try:
-        img = read_file(IMAGE)
+        f = uio.FileIO(IMAGE, "rb")
     except OSError:
         fail("cannot open " + IMAGE)
         return
-
-    if len(img) < 32:
+    hdr_bytes = f.read(32)
+    if len(hdr_bytes) < 32:
+        f.close()
         fail(IMAGE + " is not a container")
         return
-    hdr = struct.unpack("<IHHIIIIII", bytearray(img[0:32]))
+    hdr = struct.unpack("<IHHIIIIII", bytearray(hdr_bytes))
     if hdr[0] != MAGIC:
+        f.close()
         fail("bad container magic")
         return
     code_size, entry_off, nrel = hdr[4], hdr[5], hdr[6]
     bss_off, bss_size = hdr[7], hdr[8]
     base_rel = 32
-    code = img[base_rel + 4 * nrel:]
-    if len(code) != code_size:
-        fail("container says %d bytes, found %d" % (code_size, len(code)))
+    relocs = f.read(4 * nrel)
+    f.close()
+    if len(relocs) != 4 * nrel:
+        fail("short relocation table")
         return
 
     # .bss is NOBITS: not in the image, but the image needs room for it.  It
@@ -157,7 +205,22 @@ def main():
         fail("out of memory")
         return
 
-    wrb(blk, code)
+    if not read_code_direct(blk, base_rel + 4 * nrel, code_size):
+        # fallback: Python copy (one debug write per 4 bytes)
+        try:
+            img = read_file(IMAGE)
+        except OSError:
+            call(FREE, blk)
+            call(FREE, appdir_buf)
+            fail("cannot open " + IMAGE)
+            return
+        code = img[base_rel + 4 * nrel:]
+        if len(code) != code_size:
+            call(FREE, blk)
+            call(FREE, appdir_buf)
+            fail("container says %d bytes, found %d" % (code_size, len(code)))
+            return
+        wrb(blk, code)
 
     # .bss is not in the image; zero it so uninitialised globals start at 0
     for off in range(0, bss_size, 4):
@@ -165,7 +228,7 @@ def main():
 
     # rebase: the loader adds where the image actually landed
     for i in range(nrel):
-        off = struct.unpack("<I", img[base_rel + 4 * i:base_rel + 4 * i + 4])[0]
+        off = struct.unpack("<I", relocs[4 * i:4 * i + 4])[0]
         wr(blk + off, (word(blk + off) + blk) & 0xFFFFFFFF)
 
     wrb(appdir_buf, ("C:\\DATA\\" + APP + ".hpappdir").encode() + b"\x00")

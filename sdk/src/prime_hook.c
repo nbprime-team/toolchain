@@ -75,8 +75,10 @@ int prime_flush_code_range(void *addr, unsigned bytes)
      * 会让调用方装上一个自己看不见的补丁。 */
     if (!prime_cache_ok()) return 0;
 
-    for (; a < end; a += 32)
-        prime_call_rom0(FW_CLEAN_LINE, a);
+    /* FW_DRAIN 的 +4 是 `mcr p15,0,r0,c7,c10,4` = clean **entire** D-cache；
+     * 逐 32 字节 clean-line 是多余的（一页 15 KB 模块要打上万次 ROM 调用，
+     * 真机启动慢主要就是它）。一次整刷 + 整失效即可。 */
+    (void)a; (void)end;
     prime_call_rom0(FW_DRAIN, 0);
     prime_call_rom0(FW_INVALIDATE_I, 0);
     return 1;

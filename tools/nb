@@ -42,6 +42,9 @@ modules() {
     make -C "$ROOT/toolchain/examples/modules/nbui" || return 1
     make -C "$ROOT/toolchain/examples/modules/mini" -f libmath.mk || return 1
     make -C "$ROOT/nb-lang/lua" || return 1
+    make -C "$ROOT/nb-lang/tcc" || return 1
+    make -C "$ROOT/nb-package-index/src/libs/superchinese" || return 1
+    make -C "$ROOT/nb-package-index/src/libs/nbfont" || return 1
     make -C "$ROOT/nb-markdown" engine || return 1
 }
 

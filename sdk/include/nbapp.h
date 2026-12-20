@@ -355,6 +355,22 @@ int  nb_lib_close(nb_lib *lib);
 
 /* Name of the running application folder, or "" if the loader did not say. */
 const char *nb_app_dir(void);
+/* ---- resources ---------------------------------------------------------
+ *
+ * Shared resources live in `C:\nbres\<name>\<version>\<file>` (packages of
+ * kind `res`).  A resource pack may ship several versions; the caller names
+ * the minimum it needs and gets the highest installed version with the same
+ * major and minor >= required.  Private resources are looked up first, next
+ * to the application (`<app>.hpappdir/<name>/<version>/`).
+ *
+ *   nb_res_path("prime-sans", NBL_VER(1, 0), "PrimeSans.ttf", buf, sizeof buf)
+ *   nb_res_open("prime-sans", NBL_VER(1, 0), "PrimeSans.ttf", "rb")
+ */
+int  nb_res_path(const char *name, unsigned required, const char *file,
+                 char *out, unsigned cap);
+void *nb_res_open(const char *name, unsigned required, const char *file,
+                  const char *mode);
+
 /* Version of the runtime the app is running on. */
 void nb_version(int *major, int *minor);
 
