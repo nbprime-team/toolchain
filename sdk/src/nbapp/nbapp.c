@@ -656,7 +656,10 @@ static int slot_is_original_stub(void)
                  p[1] == 0xE92D4001u || p[1] == 0xE52D0004u);
     int svc   = (p[2] & 0x0F000000u) == 0x0F000000u &&
                 (p[2] & 0x00FFFFFFu) == HP_FW_ID_GET_EVENT;
-    return push1 && svc;
+    /* 模拟器（primeshim）会在启动时把桩里的 svc 改写成 `b <trampoline>`，
+     * 于是这里认不出来 —— 钩子装不上，按键就永远收不到。一条分支也算原桩。 */
+    int patched = (p[2] & 0xFF000000u) == 0xEA000000u;
+    return push1 && (svc || patched);
 }
 
 /* 槽里已经是我们的 trampoline？从它的字面量反查回常驻块。
