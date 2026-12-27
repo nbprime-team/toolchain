@@ -184,6 +184,28 @@ void  nb_close(void *f);
 void nb_log(const char *s);
 void nb_logf(const char *fmt, ...);
 
+/* -------------------------------------------------------------- 目录 */
+
+/* 枚举一个目录（名字是 UTF-8，最长 96 字节）。固件的 finder 要用几个属性
+ * 掩码各扫一遍才看得全，nb_dir_* 把这件事故在里面：每次 next 返回一条，
+ * 按名字去重，`.` / `..` 跳过。
+ *
+ *   nb_dir d;
+ *   if (nb_dir_open(&d, "C:\\DATA")) {
+ *       char name[96]; unsigned size; int isdir;
+ *       while (nb_dir_next(&d, name, sizeof name, &size, &isdir)) { ... }
+ *       nb_dir_close(&d);
+ *   }
+ *
+ * d 里有不能自己构造的状态；open 后必须 close（状态来自 nb_alloc）。
+ */
+typedef struct nb_dir { void *st; } nb_dir;
+
+int  nb_dir_open(nb_dir *d, const char *path);   /* 1 = 打开了 */
+int  nb_dir_next(nb_dir *d, char *name, unsigned cap,
+                 unsigned *size, int *is_dir);   /* 1 = 有一条 */
+void nb_dir_close(nb_dir *d);
+
 /* -------------------------------------------------------------- 模块
  * 模块是卡片上独立的一个文件（字体光栅器、控件库……），运行时打开，
  * 按序位（index）调用。它不链接进应用，运行时也不解析符号。

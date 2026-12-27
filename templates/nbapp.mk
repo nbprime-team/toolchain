@@ -60,6 +60,7 @@ SDK_SRCS := $(SDK)/sdk/src/nbapp/nbapp.c \
             $(SDK)/sdk/src/nbapp/nbapp_lib.c \
             $(SDK)/sdk/src/nbapp/nbapp_libc.c \
             $(SDK)/sdk/src/nbapp/nbapp_fwfont.c \
+            $(SDK)/sdk/src/nbapp/nbapp_dir.c \
             $(SDK)/sdk/src/hp_gfx.c \
             $(SDK)/sdk/src/hp_fonts.c \
             $(SDK)/sdk/src/hp_sys.c \
