@@ -157,7 +157,10 @@ def read_code_direct(blk, code_off, code_size):
                 call(FSEEK, fd, code_off, 0)
                 n = call(FREAD, blk, 1, code_size, fd)
                 call(FCLOSE, fd)
-                ok = (n == 1)
+                # fread(buf, 1, N) returns ITEMS = N (not 1): the old test
+                # (n == 1) was always false, so every app fell back to the
+                # Python copy -- fine for a 25 KB app, MemoryError for 545 KB.
+                ok = (n == code_size)
         finally:
             if pa:
                 call(FREE, pa)

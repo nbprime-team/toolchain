@@ -33,6 +33,7 @@ typedef struct nb_dir_state {
     int           pass_on;
     unsigned      seen[NB_DIR_SEEN];
     unsigned      nseen;
+    unsigned      bad;
     unsigned      size;
     int           isdir;
     char          name[96];
@@ -157,7 +158,16 @@ int nb_dir_next(nb_dir *d, char *name, unsigned cap, unsigned *size, int *is_dir
             }
         }
 
-        if (!take_entry(s)) continue;
+        if (!take_entry(s)) {
+            /* 固件没回答（或回答了空名）：连续空转就放弃这一遍——
+             * 没有这个上限，一个不返回"结束"的 finder 会把这里变成死循环。 */
+            if (++s->bad > 64u) {
+                hp_svc_findclose((unsigned)(uintptr_t)s->ctx);
+                s->pass_on = 0;
+            }
+            continue;
+        }
+        s->bad = 0;
         {
             unsigned h = hash_lower(s->name), i;
             int dup = 0;
