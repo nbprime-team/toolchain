@@ -154,6 +154,10 @@ int  nb_input_ok(void);
 int  nb_key(void);                /* 本帧第一个键，或 NB_KEY_NONE        */
 int  nb_key_count(void);          /* 本帧有几个键                       */
 int  nb_key_at(int index);        /* 本帧第 index 个键                  */
+int  nb_key_at(int index);        /* 本帧第 index 个键                  */
+/* 本帧"抬起"的键（按下用 nb_key_*）。编辑器要靠抬起做按键跟踪/连发。 */
+int  nb_key_up_count(void);
+int  nb_key_up_at(int index);
 int  nb_wait_key(void);           /* 阻塞到有键                          */
 int  nb_wait_key_ms(int ms);      /* 阻塞到有键或超时（NB_KEY_NONE）     */
 void nb_wait_esc(void);           /* 阻塞到 Esc                          */

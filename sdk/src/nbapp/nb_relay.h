@@ -19,6 +19,7 @@
 
 #define NB_RELAY_KIND_KEY   1
 #define NB_RELAY_KIND_TOUCH 2
+#define NB_RELAY_KIND_KEYUP 3
 
 typedef struct nb_relay_item {
     unsigned short kind, a, b, c;

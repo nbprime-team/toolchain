@@ -56,9 +56,12 @@ int nb_relay_hook(void *event, nb_relay_state *st)
     st->events++;
     type = rr32(p, 4);
     if (type != 15u) {
-        /* 按键：words[7]（+0x1C）== 16 是按下 */
-        if (rr32(p, 28) == 16u)
+        /* 按键：words[7]（+0x1C）16 = 按下，0x100000 = 抬起 */
+        unsigned w7 = rr32(p, 28);
+        if (w7 == 16u)
             rpush(st, NB_RELAY_KIND_KEY, rr16(p, 34), 0, 0);
+        else if (w7 == 0x100000u)
+            rpush(st, NB_RELAY_KIND_KEYUP, rr16(p, 34), 0, 0);
     } else {
         count = rr16(p, 24);
         if (count > 8u) count = 8u;

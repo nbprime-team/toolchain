@@ -436,7 +436,9 @@ void nb_printf(const char *fmt, ...)
  * diagnostic either way */
 static int g_polled;
 static int g_keys[NB_FRAME_MAX];
+static int g_ups[NB_FRAME_MAX];
 static int g_nkeys;
+static int g_nups;
 static volatile uint32_t g_events;
 
 #if defined(NB_INPUT_KEYMASK) && NB_INPUT_KEYMASK
@@ -763,6 +765,7 @@ static void pump(void)
     if (g_polled && (!g_relay || g_relay->head == g_relay->tail)) return;
     g_polled = 1;
     g_nkeys = 0;
+    g_nups = 0;
     g_npts = 0;
     ensure_hook();
     if (!g_relay) return;
@@ -771,6 +774,8 @@ static void pump(void)
         g_relay->tail = (g_relay->tail + 1u) % NB_RELAY_RING;
         if (it.kind == NB_RELAY_KIND_KEY) {
             if (g_nkeys < NB_FRAME_MAX) g_keys[g_nkeys++] = (int)it.a;
+        } else if (it.kind == NB_RELAY_KIND_KEYUP) {
+            if (g_nups < NB_FRAME_MAX) g_ups[g_nups++] = (int)it.a;
         } else if (g_npts < NB_FRAME_MAX) {
             g_pts[g_npts].kind = (int)it.a;
             g_pts[g_npts].x = (int)it.b;
@@ -790,6 +795,12 @@ int nb_key_at(int index)
 {
     pump();
     return (index >= 0 && index < g_nkeys) ? g_keys[index] : NB_KEY_NONE;
+}
+int nb_key_up_count(void) { pump(); return g_nups; }
+int nb_key_up_at(int index)
+{
+    pump();
+    return (index >= 0 && index < g_nups) ? g_ups[index] : NB_KEY_NONE;
 }
 uint32_t nb_input_dropped(void) { return g_relay ? g_relay->dropped : 0u; }
 int nb_touch_count(void) { pump(); return g_npts; }
