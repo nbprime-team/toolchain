@@ -898,6 +898,38 @@ int nb_seek(void *f, int offset, int whence)
 int nb_size(void *f) { return (int)hp_sys_filesize((unsigned)(uintptr_t)f); }
 void nb_close(void *f) { hp_sys_fclose((unsigned)(uintptr_t)f); }
 
+/* --- 删除 / 改名 ---------------------------------------------------------
+ * 用固件的宽字版本 (_wremove 0x10274 / _wrename 0x10275)：路径转 UTF-16LE，
+ * 和 hp_sys_fopen 走同一条路。返回固件的原始返回值：0 = 成功。 */
+extern unsigned hp_svc_wremove(unsigned path16);
+extern unsigned hp_svc_wrename(unsigned old16, unsigned new16);
+
+static void nb_path16(const char *s, unsigned short *out, unsigned cap)
+{
+    unsigned i = 0;
+    if (!s) { out[0] = 0; return; }
+    for (; s[i] && i + 1 < cap; ++i)
+        out[i] = (unsigned short)(unsigned char)s[i];
+    out[i] = 0;
+}
+
+int nb_file_remove(const char *name)
+{
+    unsigned short p16[160];
+    if (!name) return -1;
+    nb_path16(name, p16, 160u);
+    return (int)hp_svc_wremove((unsigned)(uintptr_t)p16);
+}
+
+int nb_file_rename(const char *from, const char *to)
+{
+    unsigned short a[160], b[160];
+    if (!from || !to) return -1;
+    nb_path16(from, a, 160u);
+    nb_path16(to, b, 160u);
+    return (int)hp_svc_wrename((unsigned)(uintptr_t)a, (unsigned)(uintptr_t)b);
+}
+
 /* --- misc --------------------------------------------------------------- */
 const char *nb_app_dir(void)
 {

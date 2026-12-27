@@ -179,6 +179,10 @@ int   nb_seek(void *f, int offset, int whence);
 int   nb_size(void *f);
 void  nb_close(void *f);
 
+/* 删除 / 改名。返回固件原始返回码，0 = 成功。 */
+int   nb_file_remove(const char *name);
+int   nb_file_rename(const char *from, const char *to);
+
 /* 往 <app>/log.txt 追加一行——屏幕忙或程序早死时最快看到发生了什么。
  * 默认不编译（LOG=0）；make LOG=1 打开。 */
 void nb_log(const char *s);

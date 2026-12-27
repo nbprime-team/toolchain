@@ -151,6 +151,18 @@ hp_svc_findclose:                   /* svc 0x100da: _findclose(ctx) */
     push {lr}
     svc 0x100da
 
+    .globl hp_svc_wremove
+hp_svc_wremove:                     /* svc 0x10274: _wremove(u16 path) -> 0 ok */
+    push {r0}
+    push {lr}
+    svc 0x10274
+
+    .globl hp_svc_wrename
+hp_svc_wrename:                     /* svc 0x10275: _wrename(u16 old, u16 new) */
+    push {r0}
+    push {lr}
+    svc 0x10275
+
     .globl hp_svc_create_thread
 hp_svc_create_thread:               /* svc 0x10000: create_thread(fn, arg, stack) */
     push {r0}
