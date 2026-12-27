@@ -2,12 +2,17 @@
  "module": "superchinese",
  "container": "NBL2",
  "abi_major": 1,
- "abi_minor": 0,
+ "abi_minor": 1,
  "entries": [
   "sc_version",
   "sc_open",
   "sc_close",
   "sc_query",
-  "sc_error"
+  "sc_error",
+  "sc_query_ctx",
+  "sc_commit",
+  "sc_predict",
+  "sc_user_add",
+  "sc_user_del"
  ]
 }
