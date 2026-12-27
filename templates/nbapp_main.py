@@ -26,6 +26,7 @@ def stub(ident):
     return FW_BASE + FW_TABLE + FW_STRIDE * (ident - FW_ID_MIN)
 
 MALLOC = stub(0x10037)
+CALLOC = stub(0x10038)
 FREE   = stub(0x1003A)
 FOPEN  = stub(0x1026F)
 FREAD  = stub(0x100D4)
@@ -121,6 +122,33 @@ def flush_code(addr, size):
     call(INVALIDATE_I)
 
 
+# The clean loop as ARM machine code (assembled with arm-none-eabi-as):
+#   mcr p15,0,r0,c7,c10,1 ; clean a line by MVA (same opcode as CLEAN_LINE)
+#   add r0,r0,#32 ; cmp r0,r1 ; blo
+#   mov r0,#0 ; mcr c7,c10,4 (drain) ; mcr c7,c5,0 (invalidate I) ; bx lr
+# ONE call() for the whole range instead of one per 32 bytes: the loop below
+# is 17 700 round trips for nbCode's 566 KB image, and a round trip is the
+# expensive thing on this machine.
+CLEAN_LOOP = (0xee070f3a, 0xe2800020, 0xe1500001, 0x3afffffb,
+              0xe3a00000, 0xee070f9a, 0xee070f15, 0xe12fff1e)
+
+
+def flush_code_blob(addr, size):
+    if not cache_api_ok():
+        return False
+    cb = call(MALLOC, 64)
+    if not cb:
+        return False
+    for i in range(len(CLEAN_LOOP)):
+        wr(cb + 4 * i, CLEAN_LOOP[i])
+    call(CLEAN_LINE, cb)                # the blob's own line: clean, then I
+    call(DRAIN)
+    call(INVALIDATE_I)
+    call(cb, addr, addr + size)
+    call(FREE, cb)
+    return True
+
+
 def fail(msg):
     print("[loader] " + msg)
 
@@ -200,7 +228,16 @@ def main():
     end = code_size
     if bss_size and bss_off + bss_size > end:
         end = bss_off + bss_size
-    blk = call(MALLOC, (end + 3) & ~3)
+    # CALLOC first: the firmware zeroes the block for us, so the .bss window
+    # costs nothing.  A malloc'd block is reused memory and the zeroing was
+    # one debug write per 4 bytes (110 KB for nbCode = 27 500 round trips,
+    # seconds on the device -- the original launcher used calloc for this).
+    zeroed = False
+    blk = call(CALLOC, (end + 3) & ~3, 1)
+    if blk:
+        zeroed = True
+    else:
+        blk = call(MALLOC, (end + 3) & ~3)
     if not blk:
         fail("out of memory")
         return
@@ -227,9 +264,11 @@ def main():
             return
         wrb(blk, code)
 
-    # .bss is not in the image; zero it so uninitialised globals start at 0
-    for off in range(0, bss_size, 4):
-        wr(blk + bss_off + off, 0)
+    # .bss is not in the image; zero it so uninitialised globals start at 0.
+    # (calloc already did: only the malloc fallback still pays the loop)
+    if not zeroed:
+        for off in range(0, bss_size, 4):
+            wr(blk + bss_off + off, 0)
 
     # rebase: the loader adds where the image actually landed
     for i in range(nrel):
@@ -243,7 +282,12 @@ def main():
     # heap reuses addresses between launches, and a stale instruction-cache line
     # means we would run the previous occupant's code.  Same ritual PrimeONS
     # performs, and the reason it never shows "works sometimes".
-    flush_code(blk, (end + 3) & ~3)
+    # Only what fread wrote needs the clean: the code (and .data/.rodata)
+    # range.  .bss was zeroed by calloc and is read through the D-cache, so
+    # cleaning it was a whole extra pass of clean_line calls for nothing.
+    nflush = code_size if zeroed else (end + 3) & ~3
+    if not flush_code_blob(blk, nflush):
+        flush_code(blk, nflush)
 
     print("[loader] %s: %d B at 0x%08X, %d reloc(s)" % (APP, code_size, blk, nrel))
     rc = call(blk + entry_off)
