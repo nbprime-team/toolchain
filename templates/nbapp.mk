@@ -36,12 +36,10 @@ APP     ?= my_app
 # asked ONCE, at startup; everything after that comes from this arena.
 ARENA   ?= 49152
 LOG     ?= 0
-# 输入通道三选一（详见 GUIDE §6）：
-#   HOOK=1   装 get_event 钩子：唯一能拿到按键/触摸的通道（会补丁 OS 槽）
-#   PEND=1   轮询 GetPendEvent（不装钩子，实测在应用前台拿不到事件）
-#   KEYMASK=1 轮询 TestKeyEvent 的掩码（不装钩子，实测恒 0）
-# 真机上只有 HOOK=1 可用；另外两个保留给"不改固件"的对照构建。
-HOOK    ?= 0
+# 输入：默认就是能用的那条路（HOOK=1，装 get_event 钩子）。你不用管它。
+# PEND / KEYMASK 是"不改固件"的对照构建，真机上拿不到事件——除非你在
+# 做对照实验，否则不要动。
+HOOK    ?= 1
 PEND    ?= 0
 KEYMASK ?= 0
 
