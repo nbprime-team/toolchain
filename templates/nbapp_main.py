@@ -113,8 +113,10 @@ def flush_code(addr, size):
     if not cache_api_ok():
         print("[loader] cache functions not recognised; skipping flush")
         return
-    # DRAIN 是整刷 D-cache（mcr p15,0,r0,c7,c10,4），逐 32 字节 clean-line
-    # 是多余的：真机上每行一次 debug 调用，25 KB 应用要 800 次，启动慢。
+    # c7,c10,4（DRAIN）只是 drain write buffer，不清脏行；必须按地址逐
+    # 32 字节 clean（c7,c10,1），否则刚写进去的代码到不了内存。
+    for a in range(addr, addr + size, 32):
+        call(CLEAN_LINE, a)
     call(DRAIN)
     call(INVALIDATE_I)
 

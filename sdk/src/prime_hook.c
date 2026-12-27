@@ -75,10 +75,12 @@ int prime_flush_code_range(void *addr, unsigned bytes)
      * 会让调用方装上一个自己看不见的补丁。 */
     if (!prime_cache_ok()) return 0;
 
-    /* FW_DRAIN 的 +4 是 `mcr p15,0,r0,c7,c10,4` = clean **entire** D-cache；
-     * 逐 32 字节 clean-line 是多余的（一页 15 KB 模块要打上万次 ROM 调用，
-     * 真机启动慢主要就是它）。一次整刷 + 整失效即可。 */
-    (void)a; (void)end;
+    /* 注意：`c7,c10,4`（FW_DRAIN）只是 **drain write buffer**，它不会把
+     * 脏的 D-cache 行写回内存。刚写的字节只有按地址 clean（`c7,c10,1`）
+     * 才真的到得了内存——少了这一遍，写槽/写代码就"只到 cache"，
+     * 钩子不生效（真机表现：按键极不灵敏 / 完全没反应）。 */
+    for (; a < end; a += 32)
+        prime_call_rom0(FW_CLEAN_LINE, a);
     prime_call_rom0(FW_DRAIN, 0);
     prime_call_rom0(FW_INVALIDATE_I, 0);
     return 1;
