@@ -844,6 +844,49 @@ void nb_delay(int ms)
 
 uint32_t nb_millis(void) { return g_ms; }
 
+/* --- 墙上时钟 ------------------------------------------------------------
+ * 固件的 GetSysTime（svc 0x100A5）把 7 个 u16 写进调用方的缓冲区（+0x10 还有
+ * 一个 u32 的亚秒/运行计数器）。字段顺序是 primeLua 在真机上量出来的：
+ *   +0 year  +2 month  +4 day-of-week(0=Sun)  +6 day
+ *   +8 hour  +10 minute  +12 second  +14 ?  +16 u32 subsec
+ * r0 = NULL 的调用会让机器重启（固件往 0 写）——这里永远传真缓冲区。 */
+extern unsigned hp_svc_gettime(unsigned buf);
+
+int nb_time_get(nb_systime *t)
+{
+    unsigned short buf[32];
+    unsigned i;
+    if (!t) return 0;
+    for (i = 0; i < 32; ++i) buf[i] = 0;
+    hp_svc_gettime((unsigned)(uintptr_t)buf);
+    t->year = buf[0]; t->month = buf[1]; t->dow = buf[2]; t->day = buf[3];
+    t->hour = buf[4]; t->minute = buf[5]; t->second = buf[6]; t->reserved = buf[7];
+    t->subsec = (uint32_t)buf[8] | ((uint32_t)buf[9] << 16);
+    if (t->year < 1970 || t->year > 2200 || t->month < 1 || t->month > 12)
+        return 0;
+    return 1;
+}
+
+static long nb_days_from_civil(int y, unsigned m, unsigned d)
+{
+    int era;
+    unsigned yoe, doy, doe;
+    y -= m <= 2;
+    era = (y >= 0 ? y : y - 399) / 400;
+    yoe = (unsigned)(y - era * 400);
+    doy = (153u * (m + (m > 2 ? (unsigned)-3 : 9u)) + 2u) / 5u + d - 1u;
+    doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+    return (long)era * 146097L + (long)doe - 719468L;
+}
+
+long nb_time_now(void)
+{
+    nb_systime t;
+    if (!nb_time_get(&t)) return -1;
+    return nb_days_from_civil((int)t.year, t.month, t.day) * 86400L
+           + (long)t.hour * 3600L + (long)t.minute * 60L + (long)t.second;
+}
+
 /* --- files -------------------------------------------------------------- */
 void *nb_open(const char *name, const char *mode)
 {

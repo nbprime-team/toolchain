@@ -163,6 +163,12 @@ hp_svc_wrename:                     /* svc 0x10275: _wrename(u16 old, u16 new) *
     push {lr}
     svc 0x10275
 
+    .globl hp_svc_gettime
+hp_svc_gettime:                     /* svc 0x100a5: GetSysTime(SYSTIME *out) —— r0 必须非 0 */
+    push {r0}
+    push {lr}
+    svc 0x100a5
+
     .globl hp_svc_create_thread
 hp_svc_create_thread:               /* svc 0x10000: create_thread(fn, arg, stack) */
     push {r0}

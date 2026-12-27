@@ -167,6 +167,18 @@ void nb_wait_esc(void);           /* 阻塞到 Esc                          */
 void     nb_delay(int ms);
 uint32_t nb_millis(void);         /* 应用启动以来的毫秒 */
 
+/* 墙上时钟（固件 GetSysTime，0x100A5）：
+ *   year/month/dow(0=周日)/day/hour/minute/second 都是 u16。
+ * 返回 1 = 读到了；0 = 没有时钟（字段不可信）。 */
+typedef struct nb_systime {
+    unsigned short year, month, dow, day, hour, minute, second, reserved;
+    uint32_t subsec;              /* +0x10 的亚秒/运行计数器（单位未定） */
+} nb_systime;
+
+int  nb_time_get(nb_systime *t);
+/* Unix 秒；-1 = 机器不回答。 */
+long nb_time_now(void);
+
 /* -------------------------------------------------------------- 内存 */
 
 /* 一次划走的 arena，之后都是我们自己的分配器：固件堆一个会话只被问一次。 */
