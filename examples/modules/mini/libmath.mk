@@ -1,5 +1,5 @@
 # build the library object, then pack it
-SDK    ?= ../../toolchain
+SDK    ?= ../../..
 ARMCC  := $(SDK)/armtc-tools/arm-none-eabi-gcc
 OBJCOPY:= $(SDK)/armtc-tools/arm-none-eabi-objcopy
 
