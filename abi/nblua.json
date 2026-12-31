@@ -2,12 +2,16 @@
  "module": "nblua",
  "container": "NBL2",
  "abi_major": 1,
- "abi_minor": 0,
+ "abi_minor": 4,
  "entries": [
   "nblua_open",
   "nblua_close",
   "nblua_run",
   "nblua_last_error",
-  "nblua_stats"
+  "nblua_stats",
+  "nblua_set_output",
+  "nblua_eval",
+  "nblua_set_host",
+  "nblua_runbuf"
  ]
 }

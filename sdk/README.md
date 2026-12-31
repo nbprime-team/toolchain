@@ -104,6 +104,10 @@ typedef unsigned int size_t;
 
 用 `nbapp` 时这一步由 SDK 完成，应用只需要 `nb_key()` / `nb_touch_*()`。
 
+> SDK 的钩子住在**常驻块**里（`src/nbapp/nb_relay.c` 编译成位置无关 blob，
+> 拷进固件堆的块，永不释放）：槽指向常驻块的 trampoline，退出不还原槽，
+> 下一会话从槽反查回来复用。所以退出时应用映像/arena 可以照常释放。
+
 ```c
 #include "prime_hook.h"
 

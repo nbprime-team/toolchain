@@ -5,6 +5,7 @@
  * image has ZERO relocations and keeps no state of its own.
  */
 #include <nbapp.h>
+#include <nbapp_diag.h>
 
 typedef struct {
     unsigned magic, api_version, code_size, bss_size, reloc_count, n_funcs;

@@ -4,6 +4,7 @@
  * GetSysKeyState 在应用前台恒返回 0，按键完全没反应（见 GUIDE §6）。
  * 需要触摸的应用见 nb-package-index 的 paint/cube3d。 */
 #include <nbapp.h>
+#include <nbapp_diag.h>
 #define LIMIT_MS 20000
 
 /* 键名：扫描码来自 hp_input.h 的矩阵表（硬件验证） */

@@ -24,6 +24,7 @@
 #   ./nb dist [目录]          # 收集交付物（默认 ~/nbprime-out）
 #   ./nb new <name> [目录]    # 新建一个应用骨架
 #   ./nb pkg <子命令> ...     # 转发给 nb-pkg（verify/list/deploy/diag/...）
+#   ./nb pkg-check             # 索引自检：payload 与源码构建一致 + nb-pkg verify
 #   ./nb repos                # 对照 repos.txt 自检各组件仓库（存在/origin/干净）
 set -u
 
@@ -42,6 +43,9 @@ modules() {
     make -C "$ROOT/toolchain/examples/modules/nbui" || return 1
     make -C "$ROOT/toolchain/examples/modules/mini" -f libmath.mk || return 1
     make -C "$ROOT/nb-lang/lua" || return 1
+    make -C "$ROOT/nb-lang/tcc" || return 1
+    make -C "$ROOT/nb-package-index/src/libs/superchinese" || return 1
+    make -C "$ROOT/nb-package-index/src/libs/nbfont" || return 1
     make -C "$ROOT/nb-markdown" engine || return 1
 }
 
@@ -121,6 +125,28 @@ case "$cmd" in
     pkg)
         [ -x "$PKG" ] || die "没有 nb-pkg/nb-pkg（单独 clone 的包管理器）"
         "$PKG" "$@"
+        ;;
+
+    pkg-check)
+        # 索引门禁（不发设备）：
+        #   1. 索引 payload 必须等于源码仓库的 build/ 产物（nbcode 等外部应用，
+        #      由 nb-package-index/scripts/sync_payload.py --check 逐字节比较）；
+        #   2. nb-pkg verify：清单合法、requires 可解析、hashes.txt 与 payload 相符。
+        # 这是"改了源码却忘了同步索引 → 真机行为没变"那类坑的兜底。
+        [ -x "$PKG" ] || die "没有 nb-pkg/nb-pkg"
+        IDX="$ROOT/nb-package-index"
+        [ -d "$IDX/packages" ] || die "没有 nb-package-index/"
+        if [ -f "$IDX/scripts/sync_payload.py" ]; then
+            for app in $(cd "$IDX/packages/apps" && ls); do
+                # 只检查脚本能找到源码的应用（未知包脚本会报错退出，跳过）
+                python3 "$IDX/scripts/sync_payload.py" "$app" --check 2>/dev/null
+                case $? in
+                    0) ;;
+                    1) die "索引 payload 与源码构建不一致：$app（跑 scripts/sync_payload.py $app）" ;;
+                esac
+            done
+        fi
+        "$PKG" verify "$IDX"
         ;;
 
     repos)

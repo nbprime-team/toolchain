@@ -1,6 +1,7 @@
 /* mem —— 只演示"内存"这一类：arena 分配/释放/水位/峰值。
  * 分配失败是正常返回值，不是异常。 */
 #include <nbapp.h>
+#include <nbapp_diag.h>
 #define ROUNDS 200
 
 void nb_main(void)

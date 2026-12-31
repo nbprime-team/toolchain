@@ -103,6 +103,9 @@ uint32_t nbl_usable(void *ctx, void *ptr);
 static int heap_take(uint32_t bytes);
 static void nb_release_resources(int keep_arena);
 uint32_t nb_leak_bytes(void);        /* 定义在后面，退出路径要用来做自检 */
+uint32_t nb_fw_live(void);
+uint32_t nb_fw_blocks_live(void);
+uint32_t nb_fw_unlisted(void);
 
 static uint32_t g_want;
 static int g_quit;                 /* nb_quit() 置位；所有阻塞等待都检查它 */
@@ -148,7 +151,7 @@ static uint32_t g_fw_peak;      /* 失败请求里最大的那个 */
  * 它们不在 arena 里，退出时只能逐块 free，所以必须记在表里（只记字节数
  * 是不够的：知道漏了多少，却还不了）。表满时放弃记录并计入 unlisted——
  * 审计会失真，但不会少还内存。 */
-#define NB_FW_TRACK 48
+#define NB_FW_TRACK 256
 static void *g_fw_block[NB_FW_TRACK];
 static int   g_fw_blocks;
 static uint32_t g_fw_unlisted;   /* 表满没记上的块数（应恒为 0） */
@@ -430,13 +433,31 @@ void nb_printf(const char *fmt, ...)
  * per application (HOOK=1).  A build without it reports nb_input_ok() == 0 and
  * returns no keys; silently doing something clever is how we got here.
  */
-#define NB_FRAME_MAX 8
+#define NB_FRAME_MAX 32
 
 /* shared by both builds: nb_delay() opens a new frame, and counters are
  * diagnostic either way */
 static int g_polled;
 static int g_keys[NB_FRAME_MAX];
+
+
+static int g_ups[NB_FRAME_MAX];
 static int g_nkeys;
+
+/* ON 键 = 退出：SDK 统一处理，应用不用自己写。
+ * 键表里出现 NB_KEY_ON 就 nb_quit()，并从表里摘掉（不给应用）。
+ * 应用只要在循环里看 nb_should_quit()（nb_delay/nb_wait_key 也会被它打断）。 */
+static void on_sweep(void)
+{
+    int i, j = 0;
+
+    for (i = 0; i < g_nkeys; ++i) {
+        if (g_keys[i] == NB_KEY_ON) { nb_quit(); continue; }
+        g_keys[j++] = g_keys[i];
+    }
+    g_nkeys = j;
+}
+static int g_nups;
 static volatile uint32_t g_events;
 
 #if defined(NB_INPUT_KEYMASK) && NB_INPUT_KEYMASK
@@ -593,12 +614,13 @@ static void pump(void)
 
 int nb_input_ok(void) { g_input_state = 1; return 1; }   /* polling needs no setup */
 unsigned nb_key_mask(void) { pump(); return g_mask_now; }
-int nb_poll(void) { g_polled = 0; pump(); return g_nkeys; }
-int nb_key(void) { pump(); return g_nkeys ? g_keys[0] : NB_KEY_NONE; }
-int nb_key_count(void) { pump(); return g_nkeys; }
+int nb_poll(void) { g_polled = 0; pump(); on_sweep(); return g_nkeys; }
+int nb_key(void) { pump(); on_sweep(); return g_nkeys ? g_keys[0] : NB_KEY_NONE; }
+int nb_key_count(void) { pump(); on_sweep(); return g_nkeys; }
 int nb_key_at(int index)
 {
     pump();
+    on_sweep();
     return (index >= 0 && index < g_nkeys) ? g_keys[index] : NB_KEY_NONE;
 }
 uint32_t nb_input_dropped(void) { return 0; }   /* 这条路径没有环，不会丢 */
@@ -620,139 +642,163 @@ int nb_touch_at(int i, int *x, int *y, int *k) { (void)i; (void)x; (void)y; (voi
 
 #else  /* ---- hook build: full events, including touch ---- */
 
-#define NB_RING 64
-#define NB_KIND_KEY   1
-#define NB_KIND_TOUCH 2
-typedef struct { unsigned short kind, a, b, c; } nb_ring_item;
+/*
+ * 事件通道 = **常驻中继**（布局见 nb_relay.h，钩子本体见 nb_relay.c）。
+ *
+ * 以前的钩子是映像里的一个函数（nb_on_event）。固件的事件线程会**阻塞**
+ * 在 get_event 里，所以退出那一刻它常常还在我们代码里——一释放映像 /
+ * arena 就重启（"退出重启"的真身，竞态永远关不掉）。
+ *
+ * 现在钩子代码 + 状态都住在一块**固件堆的常驻块**里（hp_sys_malloc，不走
+ * arena，永不释放）：
+ *   - 槽指向常驻块里的 trampoline；应用退出**不还原槽**、也不用等谁——
+ *     没有任何东西还指着我们；
+ *   - 下一会话从槽里的 trampoline 地址反查回常驻块（"槽就是注册表"），
+ *     把环形队列的 head/tail 归零再用；
+ *   - 应用这边只留"帧快照" g_keys/g_pts 和 g_polled 的簿记。
+ */
+#include "nb_relay.h"
+#include "nb_relay_blob.h"
 
-static volatile nb_ring_item g_ring[NB_RING];
-static volatile int g_head, g_tail;
+#define NB_SLOT_TRAP 0xE51FF004u        /* ldr pc, [pc, #-4] */
+
+extern void prime_privileged_memcpy(void *dst, const void *src, uint32_t size);
+
+static nb_relay_state *g_relay;
+static int g_hook_state = -1;           /* -1 没试过 / 0 装不上 / 1 就绪 */
 static nb_touch_point g_pts[NB_FRAME_MAX];
 static int g_npts;
-static int g_hook_state = -1;
 
-/* BYTE offsets, exactly as sdk/src/hp_input.c does it.  Reading these as
- * 32-bit word indices is what scrambled the key codes: the scan code lives at
- * BYTE 34, which is the high half of the word at BYTE 32 -- not data[34]. */
-static unsigned rd16(const unsigned char *p, int off)
+static int slot_is_original_stub(void)
 {
-    return (unsigned)p[off] | ((unsigned)p[off + 1] << 8);
-}
-static unsigned rd32(const unsigned char *p, int off)
-{
-    return rd16(p, off) | (rd16(p, off + 2) << 16);
-}
-
-static volatile uint32_t g_dropped;      /* 环满丢掉的事件数（应恒为 0） */
-
-static void ring_push(unsigned kind, unsigned a, unsigned b, unsigned c)
-{
-    int next = (g_head + 1) % NB_RING;
-    if (next == g_tail) { ++g_dropped; return; }
-    g_ring[g_head].kind = (unsigned short)kind;
-    g_ring[g_head].a = (unsigned short)a;
-    g_ring[g_head].b = (unsigned short)b;
-    g_ring[g_head].c = (unsigned short)c;
-    g_head = next;
+    const uint32_t *p = (const uint32_t *)(uintptr_t)HP_FW_EVENT_SLOT;
+    int push1 = (p[1] == 0xE92D4000u || p[1] == 0xE52DE004u ||
+                 p[1] == 0xE92D4001u || p[1] == 0xE52D0004u);
+    int svc   = (p[2] & 0x0F000000u) == 0x0F000000u &&
+                (p[2] & 0x00FFFFFFu) == HP_FW_ID_GET_EVENT;
+    /* 模拟器（primeshim）会在启动时把桩里的 svc 改写成 `b <trampoline>`，
+     * 于是这里认不出来 —— 钩子装不上，按键就永远收不到。一条分支也算原桩。 */
+    int patched = (p[2] & 0xFF000000u) == 0xEA000000u;
+    return push1 && (svc || patched);
 }
 
-/* 返回 get_event 的 1/0 —— 固件的桩本来就把这个值留在 r0 交给调用者；
- * 我们的替身若返回 void，会把 r0 覆盖成垃圾，固件于是认为"没有事件"，
- * 再也不来敲这个 slot（这正是真机上"按键完全没反应"的原因）。 */
-/* 把事件内容搬进环形队列。**只解码，不取事件**——
- * 取事件由调用的一方负责（见下面两个入口的区别）。 */
-static void nb_decode_event(const unsigned char *p)
+/* 槽里已经是我们的 trampoline？从它的字面量反查回常驻块。
+ * trampoline（4 字）：+0 ldr r1,[pc,#0]->+8(state)；+4 ldr pc,[pc,#0]->+12(entry)；
+ *                     +8 state 地址；+12 entry 地址。 */
+static nb_relay_state *relay_adopt(void)
 {
-    unsigned type, count, i;
+    const uint32_t *slot = (const uint32_t *)(uintptr_t)HP_FW_EVENT_SLOT;
+    unsigned tramp, st_addr;
+    nb_relay_state *st;
 
-    ++g_events;
-    type = rd32(p, 4);
-    if (type == 0x00100010u) {
-        if (rd32(p, 28) == 16u)                 /* key down */
-            ring_push(NB_KIND_KEY, rd16(p, 34), 0, 0);
-        return;
+    if (slot[0] != NB_SLOT_TRAP) return 0;
+    tramp = slot[1];
+    if (tramp < 0x1000u) return 0;
+    st_addr = *(const uint32_t *)(uintptr_t)(tramp + 8u);
+    if (st_addr < 0x1000u) return 0;
+    st = (nb_relay_state *)(uintptr_t)st_addr;
+    if (st->magic != NB_RELAY_MAGIC || st->version != NB_RELAY_VERSION) return 0;
+    if (st->self != st_addr || st->tramp != tramp) return 0;
+    return st;
+}
+
+/* 第一次用：在固件堆上要一块常驻块，把 blob / trampoline / state 摆进去，
+ * 再把槽指过去。块永不释放（这是"常驻服务"的全部含义）。 */
+static nb_relay_state *relay_create(void)
+{
+    unsigned code_sz = NB_RELAY_BLOB_SIZE;
+    unsigned tramp_off = (code_sz + 7u) & ~7u;
+    unsigned st_off = tramp_off + 16u;
+    unsigned total = st_off + (unsigned)sizeof(nb_relay_state);
+    unsigned char *blk;
+    uint32_t *tw;
+    nb_relay_state *st;
+    unsigned tramp_addr, entry_addr, st_addr, i, slot_addr = HP_FW_EVENT_SLOT;
+    uint32_t sl[2];
+
+    blk = (unsigned char *)hp_sys_malloc(total);
+    if (!blk) return 0;
+    for (i = 0; i < total; ++i) blk[i] = 0;
+    for (i = 0; i < code_sz; ++i) blk[i] = nb_relay_blob[i];
+
+    tramp_addr = (unsigned)(uintptr_t)blk + tramp_off;
+    entry_addr = (unsigned)(uintptr_t)blk + NB_RELAY_BLOB_ENTRY;
+    st_addr = (unsigned)(uintptr_t)blk + st_off;
+
+    tw = (uint32_t *)(blk + tramp_off);
+    tw[0] = 0xE59F1000u;              /* ldr r1, [pc, #0]  -> tw[2] */
+    tw[1] = 0xE59FF000u;              /* ldr pc, [pc, #0]  -> tw[3] */
+    tw[2] = st_addr;
+    tw[3] = entry_addr;
+
+    st = (nb_relay_state *)(blk + st_off);
+    st->magic = NB_RELAY_MAGIC;
+    st->version = NB_RELAY_VERSION;
+    st->self = st_addr;
+    st->tramp = tramp_addr;
+    st->entry = entry_addr;
+    st->head = 0;
+    st->tail = 0;
+    st->dropped = 0;
+    st->events = 0;
+    st->in_hook = 0;
+    {
+        const uint32_t *o = (const uint32_t *)(uintptr_t)slot_addr;
+        for (i = 0; i < 3; ++i) st->saved[i] = o[i];
+        st->saved[3] = 0;
     }
-    if (type != 15u) return;
-    count = rd16(p, 24);
-    if (count > 8u) count = 8u;
-    for (i = 0; i < count; ++i) {
-        const unsigned char *m = p + 28 + i * 12;
-        if (rd16(m, 4) != 0u) continue;         /* invalid slot */
-        ring_push(NB_KIND_TOUCH, rd16(m, 0), rd16(m, 6), rd16(m, 8));
-    }
-}
 
-/* 常驻中继用：中继**已经**替我们调过 get_event(ev) 了，这里只解码。
- *
- * 回调**不要**再调一次 `prime_sys_get_event()`：中继已经替我们取过事件，
- * 再调一次会阻塞等待下一个事件，把 OS 事件线程卡在这里。 */
-static volatile unsigned g_in_hook;
+    prime_flush_code_range(blk, total);        /* blob 的字节要能被取指 */
 
-/* 槽被完全替换，所以回调必须自己取事件。
- *
- * g_in_hook（映像内）与 b->inflight（启动记录里）同步维护：退出时用前者等
- * 静默，装载器用后者判断"能不能覆盖这块映像"。 */
-static int nb_on_event(void *event)
-{
-    int got;
-    nb_boot *b = boot_record();
+    sl[0] = NB_SLOT_TRAP;
+    sl[1] = tramp_addr;
+    prime_privileged_memcpy((void *)(uintptr_t)slot_addr, sl, 8u);
+    prime_flush_code_range((void *)(uintptr_t)slot_addr, 8u);
 
-    ++g_in_hook;                          /* 第一条指令就计数，尽量缩小窗口 */
-    b->inflight = g_in_hook;
-    got = prime_sys_get_event(event);
-    nb_decode_event((const unsigned char *)event);
-    --g_in_hook;
-    b->inflight = g_in_hook;
-    return got;
+    if (*(const uint32_t *)(uintptr_t)slot_addr != NB_SLOT_TRAP) return 0;
+    if (*(const uint32_t *)(uintptr_t)(slot_addr + 4u) != tramp_addr) return 0;
+    return st;
 }
 
 static void ensure_hook(void)
 {
-    nb_boot *b = boot_record();
-
     if (g_hook_state >= 0) return;
-    g_hook_state = prime_hook_install(nb_on_event) ? 1 : 0;
-    if (g_hook_state == 1) {
-        /* 把槽的原始 16 字节也交给装载器。下一次会话若发现槽还指着我们
-         * （上一次没走完退出流程），它可以先还原槽再覆盖映像。 */
-        prime_hook_saved_slot(b->saved_slot);
-        b->inflight = 0;
+    g_relay = relay_adopt();
+    if (g_relay) {
+        g_relay->head = 0;                 /* 上一会话的残留事件不要了 */
+        g_relay->tail = 0;
+        g_hook_state = 1;
+        return;
     }
-    g_tail = g_head;
+    if (!slot_is_original_stub()) { g_hook_state = 0; return; }
+    g_relay = relay_create();
+    g_hook_state = g_relay ? 1 : 0;
 }
 
 int nb_input_ok(void) { ensure_hook(); return g_hook_state == 1; }
 
-unsigned nb_key_mask(void)
-{
-#if defined(NB_INPUT_KEYMASK) && NB_INPUT_KEYMASK && !(defined(NB_INPUT_HOOK) && NB_INPUT_HOOK)
-    pump();
-    return g_mask_raw;
-#else
-    /* 事件通道下没有"键盘掩码"这个量：真机实测 TestKeyEvent 在原生应用里
-     * 不返回有效掩码。这里如实返回 0，而不是返回一个从未被赋值的变量。 */
-    return 0;
-#endif
-}
+/* 事件通道下没有"键盘掩码"这个量（真机实测 TestKeyEvent 在原生应用里
+ * 不返回有效掩码），如实返回 0。 */
+unsigned nb_key_mask(void) { return 0; }
 
 static void pump(void)
 {
-    /* 一帧内多次 nb_key() 必须给同一个答案（这是 g_polled 的用途），
-     * 所以"已抽过"就返回上一份快照。
-     *
-     * 但**期间来了新事件就必须重新抽**：g_polled 只有 nb_poll() / nb_delay()
-     * 会清，而"循环里只调 nb_key()、节流交给共享库"的应用永远不会清它。
-     * 环里没新事件 = 沿用本帧快照；有新事件 = 立刻重抽。 */
-    if (g_polled && g_head == g_tail) return;
+    /* 一帧内多次 nb_key() 必须给同一个答案（g_polled 的用途）；环里有新
+     * 事件就必须重抽（g_polled 只有 nb_poll()/nb_delay() 会清）。 */
+    if (g_polled && (!g_relay || g_relay->head == g_relay->tail)) return;
     g_polled = 1;
     g_nkeys = 0;
+    g_nups = 0;
     g_npts = 0;
     ensure_hook();
-    while (g_tail != g_head) {
-        nb_ring_item it = g_ring[g_tail];
-        g_tail = (g_tail + 1) % NB_RING;
-        if (it.kind == NB_KIND_KEY) {
+    if (!g_relay) return;
+    while (g_relay->tail != g_relay->head) {
+        nb_relay_item it = g_relay->ring[g_relay->tail];
+        g_relay->tail = (g_relay->tail + 1u) % NB_RELAY_RING;
+        if (it.kind == NB_RELAY_KIND_KEY) {
             if (g_nkeys < NB_FRAME_MAX) g_keys[g_nkeys++] = (int)it.a;
+        } else if (it.kind == NB_RELAY_KIND_KEYUP) {
+            if (g_nups < NB_FRAME_MAX) g_ups[g_nups++] = (int)it.a;
         } else if (g_npts < NB_FRAME_MAX) {
             g_pts[g_npts].kind = (int)it.a;
             g_pts[g_npts].x = (int)it.b;
@@ -760,19 +806,27 @@ static void pump(void)
             g_npts++;
         }
     }
+    g_events = g_relay->events;
 }
 
-int nb_poll(void) { g_polled = 0; pump(); return g_nkeys + g_npts; }
-int nb_key(void) { pump(); return g_nkeys ? g_keys[0] : NB_KEY_NONE; }
+int nb_poll(void) { g_polled = 0; pump(); on_sweep(); return g_nkeys + g_npts; }
+int nb_key(void) { pump(); on_sweep(); return g_nkeys ? g_keys[0] : NB_KEY_NONE; }
 /* 一帧里可能来了不止一个键。nb_key() 只给第一个，其余的用这两个取——
  * 快速连按或按住不放时，只取第一个就是"按键丢失"。 */
-int nb_key_count(void) { pump(); return g_nkeys; }
+int nb_key_count(void) { pump(); on_sweep(); return g_nkeys; }
 int nb_key_at(int index)
 {
     pump();
+    on_sweep();
     return (index >= 0 && index < g_nkeys) ? g_keys[index] : NB_KEY_NONE;
 }
-uint32_t nb_input_dropped(void) { return g_dropped; }
+int nb_key_up_count(void) { pump(); return g_nups; }
+int nb_key_up_at(int index)
+{
+    pump();
+    return (index >= 0 && index < g_nups) ? g_ups[index] : NB_KEY_NONE;
+}
+uint32_t nb_input_dropped(void) { return g_relay ? g_relay->dropped : 0u; }
 int nb_touch_count(void) { pump(); return g_npts; }
 int nb_touch_at(int index, int *x, int *y, int *kind)
 {
@@ -812,7 +866,90 @@ void nb_delay(int ms)
     g_polled = 0;              /* the next call sees a fresh event snapshot */
 }
 
-uint32_t nb_millis(void) { return g_ms; }
+/* --- 真时钟：nb_millis() 是墙上时钟 -------------------------------------
+ * 原来 g_ms 只在 nb_delay() 里累加，并不是墙钟：主循环里一次 nb_delay(8)
+ * 之外的耗时（画一帧、Lua 跑一圈）都不计，于是按 nb_millis 计的 0.2 s
+ * 定时器被拉长 (8+工作)/8 倍 —— 真机上游戏比 Nspire 慢一倍的来源。
+ * 固件 GetSysTime 的 +0x10 有一个 32 位「亚秒/运行计数器」；启动时用
+ * hp_sys_sleep(40) 对刻度换算成毫秒。读不到（模拟器没实现这个字段）就
+ * 退回老的 g_ms 行为。 */
+extern unsigned hp_svc_gettime(unsigned buf);
+
+static uint32_t g_clk_k;        /* raw 单位/ms；0 = 不可用 */
+static uint32_t g_clk_base;
+
+static uint32_t clock_raw(void)
+{
+    unsigned short b[32];
+    unsigned i;
+
+    for (i = 0; i < 32; ++i) b[i] = 0;
+    hp_svc_gettime((unsigned)(uintptr_t)b);
+    return (uint32_t)b[8] | ((uint32_t)b[9] << 16);
+}
+
+static void clock_setup(void)
+{
+    uint32_t a, b, d;
+
+    a = clock_raw();
+    hp_sys_sleep(40);
+    b = clock_raw();
+    d = b - a;
+    if (d >= 20u) g_clk_k = (d / 40u) ? (d / 40u) : 1u;
+    g_clk_base = clock_raw();
+    nb_logf("nbapp: clock k=%u\n", g_clk_k);
+}
+
+uint32_t nb_millis(void)
+{
+    if (g_clk_k)
+        return (clock_raw() - g_clk_base) / g_clk_k;
+    return g_ms;
+}
+
+/* --- 墙上时钟 ------------------------------------------------------------
+ * 固件的 GetSysTime（svc 0x100A5）把 7 个 u16 写进调用方的缓冲区（+0x10 还有
+ * 一个 u32 的亚秒/运行计数器）。字段顺序是 primeLua 在真机上量出来的：
+ *   +0 year  +2 month  +4 day-of-week(0=Sun)  +6 day
+ *   +8 hour  +10 minute  +12 second  +14 ?  +16 u32 subsec
+ * r0 = NULL 的调用会让机器重启（固件往 0 写）——这里永远传真缓冲区。 */
+extern unsigned hp_svc_gettime(unsigned buf);
+
+int nb_time_get(nb_systime *t)
+{
+    unsigned short buf[32];
+    unsigned i;
+    if (!t) return 0;
+    for (i = 0; i < 32; ++i) buf[i] = 0;
+    hp_svc_gettime((unsigned)(uintptr_t)buf);
+    t->year = buf[0]; t->month = buf[1]; t->dow = buf[2]; t->day = buf[3];
+    t->hour = buf[4]; t->minute = buf[5]; t->second = buf[6]; t->reserved = buf[7];
+    t->subsec = (uint32_t)buf[8] | ((uint32_t)buf[9] << 16);
+    if (t->year < 1970 || t->year > 2200 || t->month < 1 || t->month > 12)
+        return 0;
+    return 1;
+}
+
+static long nb_days_from_civil(int y, unsigned m, unsigned d)
+{
+    int era;
+    unsigned yoe, doy, doe;
+    y -= m <= 2;
+    era = (y >= 0 ? y : y - 399) / 400;
+    yoe = (unsigned)(y - era * 400);
+    doy = (153u * (m + (m > 2 ? (unsigned)-3 : 9u)) + 2u) / 5u + d - 1u;
+    doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+    return (long)era * 146097L + (long)doe - 719468L;
+}
+
+long nb_time_now(void)
+{
+    nb_systime t;
+    if (!nb_time_get(&t)) return -1;
+    return nb_days_from_civil((int)t.year, t.month, t.day) * 86400L
+           + (long)t.hour * 3600L + (long)t.minute * 60L + (long)t.second;
+}
 
 /* --- files -------------------------------------------------------------- */
 void *nb_open(const char *name, const char *mode)
@@ -837,6 +974,11 @@ void *nb_open(const char *name, const char *mode)
     }
 
     fd = hp_sys_fopen(name, mode);
+    if (!fd && mode && (mode[0] == 'w' || mode[0] == 'a'))
+        /* 固件 fopen 对**写**模式只认 "wb+"（hp_libc 里已在真机上验证：
+         * "w" / "wb" / "r+" / "a" 全部打不开）。nb_open 把模式串原样递下去，
+         * 真机上 nb_open("x", "w") 就一直是 0 —— 于是"写文件"全部静默失败。 */
+        fd = hp_sys_fopen(name, "wb+");
     if (!fd && mode && (mode[0] == 'w' || mode[0] == 'a' || mode[0] == 'r')) {
         /* 有的固件版本的 fopen 不认 "b"：真机上 "wb" 直接失败，
          * 去掉它再试一次（文本/二进制在这台机器上没有区别）。 */
@@ -874,6 +1016,38 @@ int nb_seek(void *f, int offset, int whence)
 int nb_size(void *f) { return (int)hp_sys_filesize((unsigned)(uintptr_t)f); }
 void nb_close(void *f) { hp_sys_fclose((unsigned)(uintptr_t)f); }
 
+/* --- 删除 / 改名 ---------------------------------------------------------
+ * 用固件的宽字版本 (_wremove 0x10274 / _wrename 0x10275)：路径转 UTF-16LE，
+ * 和 hp_sys_fopen 走同一条路。返回固件的原始返回值：0 = 成功。 */
+extern unsigned hp_svc_wremove(unsigned path16);
+extern unsigned hp_svc_wrename(unsigned old16, unsigned new16);
+
+static void nb_path16(const char *s, unsigned short *out, unsigned cap)
+{
+    unsigned i = 0;
+    if (!s) { out[0] = 0; return; }
+    for (; s[i] && i + 1 < cap; ++i)
+        out[i] = (unsigned short)(unsigned char)s[i];
+    out[i] = 0;
+}
+
+int nb_file_remove(const char *name)
+{
+    unsigned short p16[160];
+    if (!name) return -1;
+    nb_path16(name, p16, 160u);
+    return (int)hp_svc_wremove((unsigned)(uintptr_t)p16);
+}
+
+int nb_file_rename(const char *from, const char *to)
+{
+    unsigned short a[160], b[160];
+    if (!from || !to) return -1;
+    nb_path16(from, a, 160u);
+    nb_path16(to, b, 160u);
+    return (int)hp_svc_wrename((unsigned)(uintptr_t)a, (unsigned)(uintptr_t)b);
+}
+
 /* --- misc --------------------------------------------------------------- */
 const char *nb_app_dir(void)
 {
@@ -896,6 +1070,7 @@ int nb_start(void)
     nb_boot *b = boot_record();
 
     g_ms = 0;
+    clock_setup();
     g_heap.arena = 0;
     g_heap.arena_size = 0;
     g_heap.used = 0;
@@ -917,30 +1092,11 @@ int nb_start(void)
     nb_main();
 
 #if defined(NB_INPUT_HOOK) && NB_INPUT_HOOK
-    if (g_hook_state == 1) {
-        int i2;
-
-        /* 1) 还原槽。prime_hook_remove 会按范围 clean 后写回原始 16 字节，
-         *    所以内存里不残留指向本映像的 trampoline。若只写 cache 不刷，
-         *    脏行会在之后某次淘汰时被写回内存，槽又变回"跳向已释放的映像"。
-         *
-         * 2) 等固件里还在我们回调中的线程走完（g_in_hook 归零）。
-         *
-         * 3) 按 NB_KEEP_IMAGE 决定映像去留。默认释放：槽已还原、也没有线程
-         *    在映像里，映像此刻不可达，释放是安全的。 */
-        prime_hook_remove();
-        for (i2 = 0; i2 < 40; ++i2) {
-            if (g_in_hook == 0) break;
-            hp_sys_sleep(10);
-        }
-        b->inflight = 0;
-        /* 只有"槽已还原 + 没有线程在映像里"同时成立才敢释放。任何一条不成立
-         * 就保留映像：多占 81 KB 是可接受的代价，重启不是。 */
-        if (NB_KEEP_IMAGE || g_in_hook != 0)
-            b->flags |= 1u;                    /* 装载器不要释放映像 */
-        else
-            b->flags &= ~1u;
-    }
+    /* 事件钩子在**常驻块**里（nb_relay.h）：槽指向固件堆上永不释放的
+     * trampoline，退出既不用还原槽、也不用等线程静默——没有任何东西还
+     * 指着这块映像，所以映像可以照常释放。这就是"退出重启"的根治。 */
+    b->flags &= ~1u;
+    b->inflight = 0;
 #endif
 
     /* 钩子已经还原、也等过静默期了，现在把帧缓冲/arena 交还固件。
@@ -949,14 +1105,19 @@ int nb_start(void)
     /* 对照构建：退出时什么都不还。用来二分"重启是释放引起的还是中继引起的"。 */
     (void)nb_release_resources;
 #else
-    /* 注意：bit0 只表示"不要释放**映像**"（由装载器读），
-     * 不能拿来当 arena 的开关：那是两个独立的决定。
-     * arena 与帧缓冲每次退出都还，与 bit0 无关。 */
+    /* 事件钩子已经不在这块映像里（常驻块，见 nb_relay.h），所以每次退出都
+     * 可以放心把 arena / 帧缓冲还回去，泄漏检查照旧。 */
+    nb_logf("nbapp: pre-release arena=%u used=%u peak=%u fallbacks=%u live=%u blocks=%u unlisted=%u\n",
+            nb_heap_size(), nb_heap_used(), nb_heap_peak(), nb_alloc_fallbacks(),
+            nb_fw_live(), nb_fw_blocks_live(), nb_fw_unlisted());
     nb_release_resources(0);
 
     /* 还完之后必须**确实是 0**。漏了就把退出码改成 199——装载器会打印
      * `[loader] <app> returned 199`，一条不需要文件系统的证据。
      * 返回码本来就是 0 的才改，不覆盖应用自己的错误码。 */
+    nb_logf("nbapp: arena=%u used=%u peak=%u fallbacks=%u live=%u blocks=%u unlisted=%u leak=%u\n",
+            nb_heap_size(), nb_heap_used(), nb_heap_peak(), nb_alloc_fallbacks(),
+            nb_fw_live(), nb_fw_blocks_live(), nb_fw_unlisted(), nb_leak_bytes());
     if (nb_leak_bytes() != 0 && g_exit_code == 0) g_exit_code = 199;
 #endif
 

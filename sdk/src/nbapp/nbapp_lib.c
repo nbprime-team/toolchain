@@ -86,6 +86,105 @@ static void swap_module_ext(const char *name, char *out, unsigned cap)
     }
 }
 
+/* 把 "nmd.nbl" 变成 "nmd"（去掉 .nbl/.nso）；其它名字原样返回。 */
+static void module_base(const char *name, char *out, unsigned cap)
+{
+    unsigned n = 0;
+    if (!name || cap < 2) { if (cap) out[0] = 0; return; }
+    while (name[n] && n + 1 < cap) { out[n] = name[n]; ++n; }
+    out[n] = 0;
+    if (n > 4 && out[n - 4] == '.' &&
+        ((out[n - 3] == 'n' && out[n - 2] == 'b' && out[n - 1] == 'l') ||
+         (out[n - 3] == 'n' && out[n - 2] == 's' && out[n - 1] == 'o')))
+        out[n - 4] = 0;
+}
+
+/* 解析 "M.m"；成功返回 1。 */
+static int parse_ver(const char *s, unsigned *major, unsigned *minor)
+{
+    unsigned a = 0, b = 0;
+    int digits = 0;
+    if (!s) return 0;
+    while (*s >= '0' && *s <= '9') { a = a * 10u + (unsigned)(*s - '0'); ++s; digits = 1; }
+    if (!digits || *s != '.') return 0;
+    ++s;
+    digits = 0;
+    while (*s >= '0' && *s <= '9') { b = b * 10u + (unsigned)(*s - '0'); ++s; digits = 1; }
+    if (!digits) return 0;
+    *major = a;
+    *minor = b;
+    return 1;
+}
+
+/* 读 <prefix>/<name>/versions，挑出同 major 且 minor >= required 的最高版本。
+ * 成功返回 1，版本写进 ver。没有该文件或没有满足的版本返回 0。 */
+static int pick_version(const char *prefix, const char *base, unsigned req_major,
+                        unsigned req_minor, char *ver, unsigned vcap)
+{
+    char path[192];
+    char buf[512];
+    unsigned i = 0, j, len;
+    void *f;
+    unsigned best_major = 0, best_minor = 0;
+    int found = 0;
+
+    for (j = 0; prefix[j] && i + 1 < sizeof path; ++j) path[i++] = prefix[j];
+    for (j = 0; base[j] && i + 1 < sizeof path; ++j) path[i++] = base[j];
+    for (j = 0; j < 9 && i + 1 < sizeof path; ++j) path[i++] = "\\versions"[j];
+    path[i] = 0;
+
+    f = nb_open(path, "rb");
+    if (!f) return 0;
+    len = (unsigned)nb_read(f, buf, (int)sizeof buf - 1);
+    nb_close(f);
+    if (len == 0) return 0;
+    buf[len] = 0;
+
+    i = 0;
+    while (i < len) {
+        char line[24];
+        unsigned k = 0, ma = 0, mi = 0;
+        while (i < len && buf[i] != '\n') {
+            if (buf[i] != '\r' && k + 1 < sizeof line) line[k++] = buf[i];
+            ++i;
+        }
+        if (i < len) ++i;
+        line[k] = 0;
+        if (!parse_ver(line, &ma, &mi)) continue;
+        if (ma != req_major || mi < req_minor) continue;
+        if (!found || ma > best_major || (ma == best_major && mi > best_minor)) {
+            best_major = ma; best_minor = mi; found = 1;
+        }
+    }
+    if (!found) return 0;
+    /* 输出 M.m */
+    i = 0;
+    if (best_major >= 10) ver[i++] = (char)('0' + best_major / 10);
+    ver[i++] = (char)('0' + best_major % 10);
+    ver[i++] = '.';
+    if (best_minor >= 10) ver[i++] = (char)('0' + best_minor / 10);
+    ver[i++] = (char)('0' + best_minor % 10);
+    ver[i] = 0;
+    (void)vcap;
+    return 1;
+}
+
+/* 拼 "<prefix><base>/<ver>/<variant>" 并尝试打开。 */
+static void *open_versioned(const char *prefix, const char *base,
+                            const char *ver, const char *variant)
+{
+    char path[192];
+    unsigned i = 0, j;
+    for (j = 0; prefix[j] && i + 1 < sizeof path; ++j) path[i++] = prefix[j];
+    for (j = 0; base[j] && i + 1 < sizeof path; ++j) path[i++] = base[j];
+    path[i++] = '\\';
+    for (j = 0; ver[j] && i + 1 < sizeof path; ++j) path[i++] = ver[j];
+    path[i++] = '\\';
+    for (j = 0; variant[j] && i + 1 < sizeof path; ++j) path[i++] = variant[j];
+    path[i] = 0;
+    return nb_open(path, "rb");
+}
+
 int nb_lib_open_req(nb_lib *lib, const char *name, unsigned required)
 {
     void *f;
@@ -121,17 +220,33 @@ int nb_lib_open_req(nb_lib *lib, const char *name, unsigned required)
      * `.nbl`。名字先按原样试，再试换过后缀的那一个。 */
     {
         char swapped[96];
+        char base[64];
+        char ver[16];
         const char *variants[2];
         unsigned nv = 1, v;
         swapped[0] = 0;
         swap_module_ext(name, swapped, (unsigned)sizeof swapped);
         variants[0] = name;
         if (swapped[0]) { variants[1] = swapped; nv = 2; }
+        module_base(name, base, (unsigned)sizeof base);
 
+        /* 新布局：<name>/<version>/<name>.nbl。版本由 versions 文件模糊匹配
+         * （同 major、minor >= required 的最高版本）。私有库先看应用目录
+         * （相对路径），共享库再看 C:\nblibs 与 \nblibs。 */
         for (v = 0; v < nv && !f; ++v) {
-            /* 共享库只找 DATA 之外的那一处：DATA 会被系统的"清内存"清掉，
-             * 把库放那里等于每次清理后都要重装。私有库走应用目录——上面第一次
-             * 尝试就是它，所以这里不需要再列应用目录。 */
+            if (pick_version("", base, NBL_VER_MAJOR(required),
+                             NBL_VER_MINOR(required), ver, sizeof ver))
+                f = open_versioned("", base, ver, variants[v]);
+            if (!f && pick_version("C:\\nblibs\\", base, NBL_VER_MAJOR(required),
+                                   NBL_VER_MINOR(required), ver, sizeof ver))
+                f = open_versioned("C:\\nblibs\\", base, ver, variants[v]);
+            if (!f && pick_version("\\nblibs\\", base, NBL_VER_MAJOR(required),
+                                   NBL_VER_MINOR(required), ver, sizeof ver))
+                f = open_versioned("\\nblibs\\", base, ver, variants[v]);
+        }
+
+        /* 旧布局兼容：扁平的 C:\nblibs\<name> 与应用目录里的 <name>。 */
+        for (v = 0; v < nv && !f; ++v) {
             static const char *dirs[] = {
                 "C:\\nblibs\\",
                 "\\nblibs\\"
@@ -354,4 +469,53 @@ int nb_lib_close(nb_lib *lib)
     lib->n_entries = 0;
     lib->why = NB_LIB_OK;
     return NB_LIB_OK;
+}
+
+/* --- resources ---------------------------------------------------------
+ *
+ * Shared resources live in C:\nbres\<name>\<version>\<file>.  A resource
+ * pack may ship several versions; the caller names the minimum it needs and
+ * gets the highest installed version with the same major (minor >= required).
+ * Private resources are looked up first, next to the application.
+ */
+int nb_res_path(const char *name, unsigned required, const char *file,
+                char *out, unsigned cap)
+{
+    char ver[16];
+    char path[192];
+    unsigned i = 0, j;
+    const char *prefixes[3];
+    unsigned p, n;
+
+    if (!name || !file || !out || cap < 2) return 0;
+    prefixes[0] = "";                    /* 私有：应用目录下的 <name>/<version>/ */
+    prefixes[1] = "C:\\nbres\\";
+    prefixes[2] = "\\nbres\\";
+    n = 3;
+
+    for (p = 0; p < n; ++p) {
+        if (!pick_version(prefixes[p], name, NBL_VER_MAJOR(required),
+                          NBL_VER_MINOR(required), ver, (unsigned)sizeof ver))
+            continue;
+        i = 0;
+        for (j = 0; prefixes[p][j] && i + 1 < cap; ++j) out[i++] = prefixes[p][j];
+        for (j = 0; name[j] && i + 1 < cap; ++j) out[i++] = name[j];
+        if (i + 1 < cap) out[i++] = '\\';
+        for (j = 0; ver[j] && i + 1 < cap; ++j) out[i++] = ver[j];
+        if (i + 1 < cap) out[i++] = '\\';
+        for (j = 0; file[j] && i + 1 < cap; ++j) out[i++] = file[j];
+        out[i] = 0;
+        (void)path;
+        return 1;
+    }
+    return 0;
+}
+
+void *nb_res_open(const char *name, unsigned required, const char *file,
+                  const char *mode)
+{
+    char path[192];
+    if (!nb_res_path(name, required, file, path, (unsigned)sizeof path))
+        return 0;
+    return nb_open(path, mode);
 }

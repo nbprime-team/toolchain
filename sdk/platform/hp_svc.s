@@ -133,6 +133,42 @@ hp_svc_test_key_event:              /* svc 0x1004b: 处理挂起按键，掩码�
     push {lr}
     svc 0x1004b
 
+    .globl hp_svc_wfindfirst
+hp_svc_wfindfirst:                  /* svc 0x10270: _wfindfirst(u16 pattern, ctx, mask) -> 0 ok */
+    push {r0}
+    push {lr}
+    svc 0x10270
+
+    .globl hp_svc_wfindnext
+hp_svc_wfindnext:                   /* svc 0x10271: _wfindnext(ctx) -> 0 = has next entry */
+    push {r0}
+    push {lr}
+    svc 0x10271
+
+    .globl hp_svc_findclose
+hp_svc_findclose:                   /* svc 0x100da: _findclose(ctx) */
+    push {r0}
+    push {lr}
+    svc 0x100da
+
+    .globl hp_svc_wremove
+hp_svc_wremove:                     /* svc 0x10274: _wremove(u16 path) -> 0 ok */
+    push {r0}
+    push {lr}
+    svc 0x10274
+
+    .globl hp_svc_wrename
+hp_svc_wrename:                     /* svc 0x10275: _wrename(u16 old, u16 new) */
+    push {r0}
+    push {lr}
+    svc 0x10275
+
+    .globl hp_svc_gettime
+hp_svc_gettime:                     /* svc 0x100a5: GetSysTime(SYSTIME *out) —— r0 必须非 0 */
+    push {r0}
+    push {lr}
+    svc 0x100a5
+
     .globl hp_svc_create_thread
 hp_svc_create_thread:               /* svc 0x10000: create_thread(fn, arg, stack) */
     push {r0}

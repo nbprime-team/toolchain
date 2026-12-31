@@ -27,6 +27,8 @@ SDK     ?= ../../toolchain
 TOOLS   := $(SDK)/armtc-tools
 ARMCC   ?= $(if $(wildcard $(TOOLS)/arm-none-eabi-gcc),$(TOOLS)/arm-none-eabi-gcc,arm-none-eabi-gcc)
 READELF ?= $(if $(wildcard $(TOOLS)/arm-none-eabi-readelf),$(TOOLS)/arm-none-eabi-readelf,arm-none-eabi-readelf)
+OBJCOPY ?= $(if $(wildcard $(TOOLS)/arm-none-eabi-objcopy),$(TOOLS)/arm-none-eabi-objcopy,arm-none-eabi-objcopy)
+NM      ?= $(if $(wildcard $(TOOLS)/arm-none-eabi-nm),$(TOOLS)/arm-none-eabi-nm,arm-none-eabi-nm)
 PYTHON  ?= python3
 APP     ?= my_app
 
@@ -34,12 +36,10 @@ APP     ?= my_app
 # asked ONCE, at startup; everything after that comes from this arena.
 ARENA   ?= 49152
 LOG     ?= 0
-# 输入通道三选一（详见 GUIDE §6）：
-#   HOOK=1   装 get_event 钩子：唯一能拿到按键/触摸的通道（会补丁 OS 槽）
-#   PEND=1   轮询 GetPendEvent（不装钩子，实测在应用前台拿不到事件）
-#   KEYMASK=1 轮询 TestKeyEvent 的掩码（不装钩子，实测恒 0）
-# 真机上只有 HOOK=1 可用；另外两个保留给"不改固件"的对照构建。
-HOOK    ?= 0
+# 输入：默认就是能用的那条路（HOOK=1，装 get_event 钩子）。你不用管它。
+# PEND / KEYMASK 是"不改固件"的对照构建，真机上拿不到事件——除非你在
+# 做对照实验，否则不要动。
+HOOK    ?= 1
 PEND    ?= 0
 KEYMASK ?= 0
 
@@ -60,6 +60,7 @@ SDK_SRCS := $(SDK)/sdk/src/nbapp/nbapp.c \
             $(SDK)/sdk/src/nbapp/nbapp_lib.c \
             $(SDK)/sdk/src/nbapp/nbapp_libc.c \
             $(SDK)/sdk/src/nbapp/nbapp_fwfont.c \
+            $(SDK)/sdk/src/nbapp/nbapp_dir.c \
             $(SDK)/sdk/src/hp_gfx.c \
             $(SDK)/sdk/src/hp_fonts.c \
             $(SDK)/sdk/src/hp_sys.c \
@@ -74,7 +75,7 @@ EXTRA_CFLAGS ?=
 ARCH    := -mcpu=arm926ej-s -marm -mfloat-abi=soft
 CFLAGS  ?= $(ARCH) -O2 -g -ffreestanding -fno-pic -fno-builtin \
            -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables \
-           -MMD -MP -Wno-unused-parameter -DNB_LOG_ENABLE=$(LOG) -DNB_INPUT_HOOK=$(HOOK) -DNB_INPUT_PEND=$(PEND) -DNB_INPUT_KEYMASK=$(KEYMASK) -I$(SDK)/sdk/include -I$(SDK)/sdk/include/tcc -I$(SDK)/sdk/src -I$(SDK)/sdk/src/nbapp
+           -MMD -MP -Wno-unused-parameter -DNB_LOG_ENABLE=$(LOG) -DNB_INPUT_HOOK=$(HOOK) -DNB_INPUT_PEND=$(PEND) -DNB_INPUT_KEYMASK=$(KEYMASK) -I$(SDK)/sdk/include -I$(SDK)/sdk/include/tcc -I$(SDK)/sdk/src -I$(SDK)/sdk/src/nbapp -I$(OUT)
 CFLAGS  += $(EXTRA_CFLAGS)
 LDFLAGS ?= -nostdlib -nostartfiles -Wl,--emit-relocs -Wl,--gc-sections \
            -Wl,-T,$(SDK)/sdk/platform/nbapp.ld
@@ -85,7 +86,13 @@ LDLIBS  ?= -lgcc
 
 all: dir
 
-$(ELF): $(SRCS) $(SDK_SRCS) $(SDK)/sdk/platform/nbapp.ld | $(OUT)
+# 常驻中继 blob：nb_relay.c 编成位置无关 blob（无全局、无外调），再生成一个
+# 头文件给 nbapp.c 用。$(OUT) 里的生成物，随 clean 一起删。
+RELAY_HDR := $(OUT)/nb_relay_blob.h
+$(RELAY_HDR): $(SDK)/sdk/src/nbapp/nb_relay.c $(SDK)/sdk/src/nbapp/nb_relay.h $(SDK)/tools/mkrelayblob.py | $(OUT)
+	$(PYTHON) $(SDK)/tools/mkrelayblob.py $(ARMCC) $(OBJCOPY) $(NM) $(SDK)/sdk/src/nbapp/nb_relay.c $@
+
+$(ELF): $(SRCS) $(SDK_SRCS) $(SDK)/sdk/platform/nbapp.ld $(RELAY_HDR) | $(OUT)
 	$(ARMCC) $(CFLAGS) $(LDFLAGS) -o $@ $(SRCS) $(SDK_SRCS) $(LDLIBS)
 	@mkdir -p $(OUT)
 
