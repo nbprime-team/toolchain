@@ -1,0 +1,56 @@
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+name: 功能建议
+description: 提一个改进或新功能 —— 说清它解决什么问题，比只给方案更有用。
+title: "[feature] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先搜一下有没有同样的建议。能动手的话欢迎直接开 PR（模板会自动带出来），
+        约定见 [贡献指南](https://github.com/nbprime-team/.github/blob/main/profile/CONTRIBUTING.md)。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题
+      description: 现在的痛点是什么：哪一步很别扭、哪件事做不到、哪次踩了坑。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议怎么做
+      description: 你设想的做法；如果涉及 ABI / 包格式 / 许可，请一并说明影响。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的其它做法
+      description: 为什么不用它们；或者说明现在有什么绕过去的办法。
+  - type: dropdown
+    id: area
+    attributes:
+      label: 影响到哪一块
+      options:
+        - 构建与工具链
+        - 运行时 / 设备行为
+        - 包与索引
+        - 文档
+        - 不确定 / 其它
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其它线索
+      description: 相关文档、别的仓库里的对应实现、参考链接。
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我搜过已有 issue / PR，没有重复
+          required: true
+        - label: 内容里若有大语言模型参与（哪怕只是润色文字），我已在醒目位置注明「某某 AI 生成 / 辅助创作（某某人已人工审查）」，写清模型与版本
+          required: false
