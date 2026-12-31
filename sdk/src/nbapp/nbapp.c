@@ -848,7 +848,47 @@ void nb_delay(int ms)
     g_polled = 0;              /* the next call sees a fresh event snapshot */
 }
 
-uint32_t nb_millis(void) { return g_ms; }
+/* --- 真时钟：nb_millis() 是墙上时钟 -------------------------------------
+ * 原来 g_ms 只在 nb_delay() 里累加，并不是墙钟：主循环里一次 nb_delay(8)
+ * 之外的耗时（画一帧、Lua 跑一圈）都不计，于是按 nb_millis 计的 0.2 s
+ * 定时器被拉长 (8+工作)/8 倍 —— 真机上游戏比 Nspire 慢一倍的来源。
+ * 固件 GetSysTime 的 +0x10 有一个 32 位「亚秒/运行计数器」；启动时用
+ * hp_sys_sleep(40) 对刻度换算成毫秒。读不到（模拟器没实现这个字段）就
+ * 退回老的 g_ms 行为。 */
+extern unsigned hp_svc_gettime(unsigned buf);
+
+static uint32_t g_clk_k;        /* raw 单位/ms；0 = 不可用 */
+static uint32_t g_clk_base;
+
+static uint32_t clock_raw(void)
+{
+    unsigned short b[32];
+    unsigned i;
+
+    for (i = 0; i < 32; ++i) b[i] = 0;
+    hp_svc_gettime((unsigned)(uintptr_t)b);
+    return (uint32_t)b[8] | ((uint32_t)b[9] << 16);
+}
+
+static void clock_setup(void)
+{
+    uint32_t a, b, d;
+
+    a = clock_raw();
+    hp_sys_sleep(40);
+    b = clock_raw();
+    d = b - a;
+    if (d >= 20u) g_clk_k = (d / 40u) ? (d / 40u) : 1u;
+    g_clk_base = clock_raw();
+    nb_logf("nbapp: clock k=%u\n", g_clk_k);
+}
+
+uint32_t nb_millis(void)
+{
+    if (g_clk_k)
+        return (clock_raw() - g_clk_base) / g_clk_k;
+    return g_ms;
+}
 
 /* --- 墙上时钟 ------------------------------------------------------------
  * 固件的 GetSysTime（svc 0x100A5）把 7 个 u16 写进调用方的缓冲区（+0x10 还有
@@ -1012,6 +1052,7 @@ int nb_start(void)
     nb_boot *b = boot_record();
 
     g_ms = 0;
+    clock_setup();
     g_heap.arena = 0;
     g_heap.arena_size = 0;
     g_heap.used = 0;
