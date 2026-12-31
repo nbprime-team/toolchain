@@ -178,6 +178,45 @@ else
   bad "version consistency"
 fi
 
+# ---- 2e. 宿主侧自检（不碰模拟器，--quick 也跑） ----------------------------
+# 这些测试编译的是**同一个源码**（nb-code 的 CORE_SRCS 就是镜像里的那几份），
+# 跑在 PC 上只是为了快、能细看。以前一个都没被 nbverify 调用：README 写着
+# "跑 make test-host"，门禁却只构建、不跑——回归就这么溜过去了。
+run_host_test() {          # $1=要显示的名字  $2=摘要正则  $3...=命令
+  local label=$1 pattern=$2; shift 2
+  local log; log=$(mktemp)
+  if "$@" >"$log" 2>&1; then
+    local summary
+    summary=$(grep -oE "$pattern" "$log" 2>/dev/null | tail -1)
+    ok "$label${summary:+ ($summary)}"
+  else
+    tail -20 "$log" | sed 's/^/     /'
+    bad "$label"
+  fi
+  rm -f "$log"
+}
+
+if [ -f "$ROOT/nb-code/Makefile" ]; then
+  run_host_test "nb-code test-strings" "ok   strings.*" \
+    make -C "$ROOT/nb-code" test-strings
+  run_host_test "nb-code test-host" "[0-9]+ checks, [0-9]+ failure" \
+    make -C "$ROOT/nb-code" test-host
+else
+  bad "nb-code 测试（没有 nb-code/）"
+fi
+if [ -f "$ROOT/toolchain/sdk/Makefile" ]; then
+  run_host_test "toolchain/sdk host_test (arena)" "^OK$" \
+    make -C "$ROOT/toolchain/sdk" test
+else
+  bad "toolchain/sdk host_test（没有 toolchain/sdk/Makefile）"
+fi
+if [ -f "$ROOT/primeshim/Makefile" ]; then
+  run_host_test "primeshim test (device.c)" "[0-9]+ checks, [0-9]+ failure" \
+    make -C "$ROOT/primeshim" test
+else
+  bad "primeshim test（没有 primeshim/）"
+fi
+
 # ---- 3. 模拟器冒烟 + 稳定性 ----
 if [ "$QUICK" = "0" ]; then
   DATA="$ROOT/primeshim/runtime/prime_data/C/DATA"
