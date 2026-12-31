@@ -103,6 +103,9 @@ uint32_t nbl_usable(void *ctx, void *ptr);
 static int heap_take(uint32_t bytes);
 static void nb_release_resources(int keep_arena);
 uint32_t nb_leak_bytes(void);        /* 定义在后面，退出路径要用来做自检 */
+uint32_t nb_fw_live(void);
+uint32_t nb_fw_blocks_live(void);
+uint32_t nb_fw_unlisted(void);
 
 static uint32_t g_want;
 static int g_quit;                 /* nb_quit() 置位；所有阻塞等待都检查它 */
@@ -148,7 +151,7 @@ static uint32_t g_fw_peak;      /* 失败请求里最大的那个 */
  * 它们不在 arena 里，退出时只能逐块 free，所以必须记在表里（只记字节数
  * 是不够的：知道漏了多少，却还不了）。表满时放弃记录并计入 unlisted——
  * 审计会失真，但不会少还内存。 */
-#define NB_FW_TRACK 48
+#define NB_FW_TRACK 256
 static void *g_fw_block[NB_FW_TRACK];
 static int   g_fw_blocks;
 static uint32_t g_fw_unlisted;   /* 表满没记上的块数（应恒为 0） */
@@ -1045,11 +1048,17 @@ int nb_start(void)
 #else
     /* 事件钩子已经不在这块映像里（常驻块，见 nb_relay.h），所以每次退出都
      * 可以放心把 arena / 帧缓冲还回去，泄漏检查照旧。 */
+    nb_logf("nbapp: pre-release arena=%u used=%u peak=%u fallbacks=%u live=%u blocks=%u unlisted=%u\n",
+            nb_heap_size(), nb_heap_used(), nb_heap_peak(), nb_alloc_fallbacks(),
+            nb_fw_live(), nb_fw_blocks_live(), nb_fw_unlisted());
     nb_release_resources(0);
 
     /* 还完之后必须**确实是 0**。漏了就把退出码改成 199——装载器会打印
      * `[loader] <app> returned 199`，一条不需要文件系统的证据。
      * 返回码本来就是 0 的才改，不覆盖应用自己的错误码。 */
+    nb_logf("nbapp: arena=%u used=%u peak=%u fallbacks=%u live=%u blocks=%u unlisted=%u leak=%u\n",
+            nb_heap_size(), nb_heap_used(), nb_heap_peak(), nb_alloc_fallbacks(),
+            nb_fw_live(), nb_fw_blocks_live(), nb_fw_unlisted(), nb_leak_bytes());
     if (nb_leak_bytes() != 0 && g_exit_code == 0) g_exit_code = 199;
 #endif
 
