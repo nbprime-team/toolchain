@@ -439,8 +439,24 @@ void nb_printf(const char *fmt, ...)
  * diagnostic either way */
 static int g_polled;
 static int g_keys[NB_FRAME_MAX];
+
+
 static int g_ups[NB_FRAME_MAX];
 static int g_nkeys;
+
+/* ON 键 = 退出：SDK 统一处理，应用不用自己写。
+ * 键表里出现 NB_KEY_ON 就 nb_quit()，并从表里摘掉（不给应用）。
+ * 应用只要在循环里看 nb_should_quit()（nb_delay/nb_wait_key 也会被它打断）。 */
+static void on_sweep(void)
+{
+    int i, j = 0;
+
+    for (i = 0; i < g_nkeys; ++i) {
+        if (g_keys[i] == NB_KEY_ON) { nb_quit(); continue; }
+        g_keys[j++] = g_keys[i];
+    }
+    g_nkeys = j;
+}
 static int g_nups;
 static volatile uint32_t g_events;
 
@@ -598,12 +614,13 @@ static void pump(void)
 
 int nb_input_ok(void) { g_input_state = 1; return 1; }   /* polling needs no setup */
 unsigned nb_key_mask(void) { pump(); return g_mask_now; }
-int nb_poll(void) { g_polled = 0; pump(); return g_nkeys; }
-int nb_key(void) { pump(); return g_nkeys ? g_keys[0] : NB_KEY_NONE; }
-int nb_key_count(void) { pump(); return g_nkeys; }
+int nb_poll(void) { g_polled = 0; pump(); on_sweep(); return g_nkeys; }
+int nb_key(void) { pump(); on_sweep(); return g_nkeys ? g_keys[0] : NB_KEY_NONE; }
+int nb_key_count(void) { pump(); on_sweep(); return g_nkeys; }
 int nb_key_at(int index)
 {
     pump();
+    on_sweep();
     return (index >= 0 && index < g_nkeys) ? g_keys[index] : NB_KEY_NONE;
 }
 uint32_t nb_input_dropped(void) { return 0; }   /* 这条路径没有环，不会丢 */
@@ -792,14 +809,15 @@ static void pump(void)
     g_events = g_relay->events;
 }
 
-int nb_poll(void) { g_polled = 0; pump(); return g_nkeys + g_npts; }
-int nb_key(void) { pump(); return g_nkeys ? g_keys[0] : NB_KEY_NONE; }
+int nb_poll(void) { g_polled = 0; pump(); on_sweep(); return g_nkeys + g_npts; }
+int nb_key(void) { pump(); on_sweep(); return g_nkeys ? g_keys[0] : NB_KEY_NONE; }
 /* 一帧里可能来了不止一个键。nb_key() 只给第一个，其余的用这两个取——
  * 快速连按或按住不放时，只取第一个就是"按键丢失"。 */
-int nb_key_count(void) { pump(); return g_nkeys; }
+int nb_key_count(void) { pump(); on_sweep(); return g_nkeys; }
 int nb_key_at(int index)
 {
     pump();
+    on_sweep();
     return (index >= 0 && index < g_nkeys) ? g_keys[index] : NB_KEY_NONE;
 }
 int nb_key_up_count(void) { pump(); return g_nups; }
