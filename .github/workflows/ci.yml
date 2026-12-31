@@ -1,0 +1,33 @@
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+#
+# toolchain CI：跑得动的部分是主机侧的（sdk 宿主自检 + 主机工具链基线）。
+#
+# 没有放进来的是 `make setup` / `make verify`：它们要 armtc/ 里的那套
+# arm-none-eabi（本地 .deb 解包，约 4GB，不入库，见 .gitignore），GitHub 的
+# ubuntu runner 上拿不到，装出来的也是另一个版本 —— 那样的 verify 证明不了
+# 本地工具链可用，所以宁可不跑。
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: sdk 宿主侧自检（make -C sdk test，ASan/UBSan，20 万次分配/释放）
+        run: make -C sdk test
+
+      - name: 主机工具链基线（make host-check）
+        run: make host-check
