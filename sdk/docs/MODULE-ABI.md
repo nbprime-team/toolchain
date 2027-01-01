@@ -39,7 +39,19 @@ int rc = nb_lib_open_req(&lib, "nb-freetype.nbl", NBL_VER(1, 2));
 /* 模块是 1.3 → 通过；1.1 → NB_LIB_E_MINOR；2.x → NB_LIB_E_VERSION */
 ```
 
-`nb_lib_open()` 等价于 `NBL_VER(NBL_ABI_MAJOR, 0)`，即"任意 1.x"。
+`nb_lib_open()` 等价于 `NBL_VER(NBL_ABI_MAJOR, 0)`。
+
+**设备上选哪个目录**（`sdk/src/nbapp/nbapp_lib.c` 的 `pick_version`）：
+
+1. 优先选**与 required 相同的 `MAJ.MIN`** 的版本目录，其中 `PATCH` 取最高
+   （PATCH 是完全兼容修订，自动取最高）；
+2. 没有该 `MAJ.MIN` 时才回退到同 `MAJ` 里更高的 `MIN`（这是部署时
+   `deploy --allow-minor` 显式放行的结果）；`0.x` 的 MIN 是破坏性的，**不回退**；
+3. `MAJ` 永远不跨越；
+4. 两段目录名（`1.4`）按 `PATCH=0` 识别，老设备目录仍可用。
+
+资源查找（`nb_res_path`）用同一条规则。于是「MIN 要显式放行、PATCH 自动
+取最高」在部署和装载两侧是同一个语义。
 
 **包版本用三段 `MAJ.MIN.PATCH`（见 `nb-pkg/README.md` 与 `nb-package-index/LICENSE-POLICY.md`）**：
 `MAJ.MIN` 是上面的 ABI 版本；PATCH 是包修订（完全兼容的 bugfix/体积优化/哈希更新），

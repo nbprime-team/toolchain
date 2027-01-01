@@ -11,7 +11,7 @@
 |---|---|---|---|
 | **平台版本** | 根目录 `VERSION`（`X.Y.Z`） | 整个仓库"现在是什么状态" | 每次发布 |
 | **ABI 版本** | `NBL_ABI_MAJOR/MINOR`（`nbapp.h`）、`toolchain/abi/<module>.json` | 二进制兼容性：能不能换库不换应用 | 改接口时 |
-| **包版本** | `packages/<name>-<ver>/pkg.cfg` | 每个应用/载荷自己的版本 | 发新包时 |
+| **包版本** | `packages/<kind>/<name>/<ver>/pkg.cfg` | 每个应用/载荷自己的版本，`MAJ.MIN.PATCH` | 发新包时 |
 
 三者**不是**同一个数字，也不要求同步。应用可以停在 `1.2`，而平台已经是 `0.7.0`。
 
@@ -37,17 +37,29 @@
 细则在 [`MODULE-ABI.md`](MODULE-ABI.md)。三条速记：
 
 - **major 不同 → 装载器具名拒绝**（`NB_LIB_E_VERSION`），绝不"试着跑"。
-- **minor 只增、只在末尾追加**；调用方要求 `minor >= 自己的`，旧应用因此能跑在新库上。
+- **minor 只增、只在末尾追加**；装载器优先选调用方要求的那个 `MAJ.MIN` 族
+  （PATCH 取最高），没有该族才回退到同 major 更高的 MIN（部署时
+  `--allow-minor` 显式放行的结果）；**major 不同直接拒绝**。
 - **入口表顺序就是 ABI**，ledger + ELF 符号表双向校验。
 
 宿主回调表（`nmd_host` 这类）自带 `abi` 字段，模块在入口处先检查再读字段。
 
-## 4. 包版本
+## 4. 包版本（`MAJ.MIN.PATCH`）
 
-- 目录名与 `pkg.cfg` 的 `name/version` 必须一致：`<name>-<version>/`。
-- **发布过的版本目录只增不改**；改动发新版本号。
+- 目录名与 `pkg.cfg` 的 `version` 必须一致：`packages/<kind>/<name>/<MAJ.MIN.PATCH>/`。
+- **`MAJ.MIN` 是 API 版本**：冻结在精确 minor 的版本化头文件
+  `include/<lib>/<M>.<m>/` 与 `toolchain/abi/<module>.json`；入口只追加。
+- **`PATCH` 是完全兼容的包修订**（bugfix、体积优化、哈希更新，不改入口、不改
+  语义）；默认取同 `MAJ.MIN` 最高的 PATCH。
+- `MIN` 是 API 不变但可能超资源阈值/行为风险 → `deploy --allow-minor` 显式放行；
+  `MAJ` 是 API 破坏 → 永不跨越。每个 `MAJ.MIN` 一份资源阈值：PATCH 不超阈值，
+  超阈值但 API 不变升 MIN，改 API 升 MAJ。
+- **发布过的版本不可变**；修复发新 PATCH/MIN/MAJ，用 git tag 追溯。
+- 设备上默认**多版本共存**、不自动删旧；`deploy --prune` 才清同 `MAJ.MIN`
+  更旧的 PATCH，不同 `MAJ.MIN` 永不动。
 - 包名一律 `nb-` 开头，见 `nb-package-index/PACKAGES.md`。
-- 载荷哈希在 `hashes.txt`，`nb-pkg verify` 强制校验。
+- 载荷哈希在 `hashes.txt`，`nb-pkg verify` 强制校验；远端包（`payload_url`）
+  的 `hashes.txt` 只来自它自己的 release 资产，`hash --write` 不会覆盖它。
 
 ## 5. 工具链基线
 

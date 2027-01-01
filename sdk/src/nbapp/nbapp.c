@@ -1091,6 +1091,10 @@ int nb_start(void)
     nb_init();
     nb_main();
 
+    /* 应用退出兜底：按打开逆序关掉所有 app-scoped 模块（常驻服务跳过）。
+     * 应用显式 nb_close_lib() 过的句柄这里已经是死的，不受影响。 */
+    (void)nb_close_all_libs();
+
 #if defined(NB_INPUT_HOOK) && NB_INPUT_HOOK
     /* 事件钩子在**常驻块**里（nb_relay.h）：槽指向固件堆上永不释放的
      * trampoline，退出既不用还原槽、也不用等线程静默——没有任何东西还

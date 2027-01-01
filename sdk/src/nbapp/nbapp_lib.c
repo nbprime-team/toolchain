@@ -99,10 +99,11 @@ static void module_base(const char *name, char *out, unsigned cap)
         out[n - 4] = 0;
 }
 
-/* 解析 "M.m"；成功返回 1。 */
-static int parse_ver(const char *s, unsigned *major, unsigned *minor)
+/* 解析 "M.m" / "M.m.p"（缺省 PATCH=0）；成功返回 1。 */
+static int parse_ver(const char *s, unsigned *major, unsigned *minor,
+                     unsigned *patch)
 {
-    unsigned a = 0, b = 0;
+    unsigned a = 0, b = 0, c = 0;
     int digits = 0;
     if (!s) return 0;
     while (*s >= '0' && *s <= '9') { a = a * 10u + (unsigned)(*s - '0'); ++s; digits = 1; }
@@ -111,23 +112,45 @@ static int parse_ver(const char *s, unsigned *major, unsigned *minor)
     digits = 0;
     while (*s >= '0' && *s <= '9') { b = b * 10u + (unsigned)(*s - '0'); ++s; digits = 1; }
     if (!digits) return 0;
+    if (*s == '.') {
+        ++s;
+        digits = 0;
+        while (*s >= '0' && *s <= '9') { c = c * 10u + (unsigned)(*s - '0'); ++s; digits = 1; }
+        if (!digits) return 0;
+    }
+    while (*s == ' ' || *s == '\t' || *s == '\r') ++s;
+    if (*s) return 0;
     *major = a;
     *minor = b;
+    *patch = c;
     return 1;
 }
 
-/* 读 <prefix>/<name>/versions，挑出同 major 且 minor >= required 的最高版本。
- * 成功返回 1，版本写进 ver。没有该文件或没有满足的版本返回 0。 */
+/* 读 <prefix>/<name>/versions，挑一个版本目录。
+ *
+ * 规则（与 nb-pkg 的 MAJ.MIN.PATCH 模型一致）：
+ *   1. 同一个 MAJ.MIN 里 PATCH 完全兼容 -> 取 PATCH 最高的；
+ *   2. 优先选**与 required 相同的 MAJ.MIN**；没有这个族时才回退到同 MAJ 里
+ *      MIN 更高的最高版本（部署时 `--allow-minor` 显式放行的结果）。
+ *      required 的 MAJ 为 0 时**不回退**（0.x 的 MIN 是破坏性的）；
+ *   3. MAJ 永远不跨越。
+ *
+ * 选中的目录名**原样**写进 ver（设备上可能叫 "1.4" 也可能叫 "1.4.2"）。
+ * 成功返回 1；没有该文件或没有满足的版本返回 0。 */
 static int pick_version(const char *prefix, const char *base, unsigned req_major,
                         unsigned req_minor, char *ver, unsigned vcap)
 {
     char path[192];
     char buf[512];
+    char best_exact[32], best_minor[32];
     unsigned i = 0, j, len;
     void *f;
-    unsigned best_major = 0, best_minor = 0;
-    int found = 0;
+    int have_exact = 0, have_minor = 0;
+    unsigned exact_patch = 0, minor_minor = 0, minor_patch = 0;
+    const char *pick;
 
+    best_exact[0] = 0;
+    best_minor[0] = 0;
     for (j = 0; prefix[j] && i + 1 < sizeof path; ++j) path[i++] = prefix[j];
     for (j = 0; base[j] && i + 1 < sizeof path; ++j) path[i++] = base[j];
     for (j = 0; j < 9 && i + 1 < sizeof path; ++j) path[i++] = "\\versions"[j];
@@ -142,30 +165,41 @@ static int pick_version(const char *prefix, const char *base, unsigned req_major
 
     i = 0;
     while (i < len) {
-        char line[24];
-        unsigned k = 0, ma = 0, mi = 0;
+        char line[32];
+        unsigned k = 0, ma = 0, mi = 0, pa = 0;
         while (i < len && buf[i] != '\n') {
             if (buf[i] != '\r' && k + 1 < sizeof line) line[k++] = buf[i];
             ++i;
         }
         if (i < len) ++i;
+        while (k && (line[k - 1] == ' ' || line[k - 1] == '\t')) --k;
         line[k] = 0;
-        if (!parse_ver(line, &ma, &mi)) continue;
-        if (ma != req_major || mi < req_minor) continue;
-        if (!found || ma > best_major || (ma == best_major && mi > best_minor)) {
-            best_major = ma; best_minor = mi; found = 1;
+        if (!parse_ver(line, &ma, &mi, &pa)) continue;
+        if (ma != req_major) continue;
+        if (mi == req_minor) {
+            if (!have_exact || pa > exact_patch) {
+                have_exact = 1;
+                exact_patch = pa;
+                for (j = 0; line[j] && j + 1 < sizeof best_exact; ++j)
+                    best_exact[j] = line[j];
+                best_exact[j] = 0;
+            }
+        } else if (req_major != 0 && mi > req_minor) {
+            if (!have_minor || mi > minor_minor ||
+                (mi == minor_minor && pa > minor_patch)) {
+                have_minor = 1;
+                minor_minor = mi;
+                minor_patch = pa;
+                for (j = 0; line[j] && j + 1 < sizeof best_minor; ++j)
+                    best_minor[j] = line[j];
+                best_minor[j] = 0;
+            }
         }
     }
-    if (!found) return 0;
-    /* 输出 M.m */
-    i = 0;
-    if (best_major >= 10) ver[i++] = (char)('0' + best_major / 10);
-    ver[i++] = (char)('0' + best_major % 10);
-    ver[i++] = '.';
-    if (best_minor >= 10) ver[i++] = (char)('0' + best_minor / 10);
-    ver[i++] = (char)('0' + best_minor % 10);
-    ver[i] = 0;
-    (void)vcap;
+    if (!have_exact && !have_minor) return 0;
+    pick = have_exact ? best_exact : best_minor;
+    for (j = 0; pick[j] && j + 1 < vcap; ++j) ver[j] = pick[j];
+    ver[j] = 0;
     return 1;
 }
 
@@ -221,7 +255,7 @@ int nb_lib_open_req(nb_lib *lib, const char *name, unsigned required)
     {
         char swapped[96];
         char base[64];
-        char ver[16];
+        char ver[24];
         const char *variants[2];
         unsigned nv = 1, v;
         swapped[0] = 0;
@@ -231,8 +265,9 @@ int nb_lib_open_req(nb_lib *lib, const char *name, unsigned required)
         module_base(name, base, (unsigned)sizeof base);
 
         /* 新布局：<name>/<version>/<name>.nbl。版本由 versions 文件模糊匹配
-         * （同 major、minor >= required 的最高版本）。私有库先看应用目录
-         * （相对路径），共享库再看 C:\nblibs 与 \nblibs。 */
+         * 精确 MAJ.MIN 优先、PATCH 最高；没有该族才回退到更高 MIN
+         * （见 pick_version）。私有库先看应用目录（相对路径），共享库再看
+         * C:\nblibs 与 \nblibs。 */
         for (v = 0; v < nv && !f; ++v) {
             if (pick_version("", base, NBL_VER_MAJOR(required),
                              NBL_VER_MINOR(required), ver, sizeof ver))
@@ -471,6 +506,135 @@ int nb_lib_close(nb_lib *lib)
     return NB_LIB_OK;
 }
 
+
+/* --- module lifecycle handles (1.0) -----------------------------------
+ *
+ * 版本化头文件（include/<lib>/<M>.<m>/）导出的具名函数一律要求
+ * nb_lib_ctx *。于是 open / close 与调用被绑在一起：
+ *   - 没 nb_open_lib 就没有 ctx，调用不过编译；
+ *   - close 之后 ctx 的 magic 清零，nb_lib_entry_checked 立即拒绝；
+ *   - 忘了 close：nb_main 返回后 nb_close_all_libs() 逆序兜底；
+ *   - RESIDENT（常驻服务）由 SDK 持有会话，应用关不掉，退出也不清理。
+ *
+ * 句柄表是静态的、**单调分配**：每次 open 取下一个槽，close 不回收，
+ * 所以「关闭后的旧句柄」永远不可能和下一次 open 的句柄同名（不会把新库
+ * 当成旧库用）。一个应用一次运行最多 NB_LIB_CTX_MAX 次 open；用尽报
+ * NB_LIB_E_MEM。槽位表（装 nb_lib 与映像）只有 NB_OPEN_LIB_SLOTS 个，
+ * 关闭后可复用——旧句柄已经失效，碰不到复用后的槽。
+ */
+#define NB_OPEN_LIB_SLOTS 8
+#define NB_CTX_MAGIC      0x584C424Eu    /* 'NBLX' */
+
+struct nb_lib_ctx {
+    unsigned magic;      /* NB_CTX_MAGIC = 有效；close 后清 0            */
+    unsigned serial;     /* 与槽位的 serial 配对                        */
+    unsigned slot;       /* 槽位下标                                     */
+    unsigned flags;      /* NB_LIB_APP_SCOPED / NB_LIB_RESIDENT         */
+};
+
+typedef struct {
+    nb_lib   lib;
+    unsigned serial;     /* 0 = 槽位空闲                                */
+    unsigned flags;
+} nb_lib_slot;
+
+static nb_lib_slot g_lib_slots[NB_OPEN_LIB_SLOTS];
+static struct nb_lib_ctx g_lib_ctx[NB_LIB_CTX_MAX];
+static unsigned g_ctx_next;      /* 单调分配游标 */
+static unsigned g_serial;
+static int g_last_err;
+
+int nb_lib_last_error(void)
+{
+    return g_last_err;
+}
+
+int nb_lib_why(const nb_lib_ctx *c)
+{
+    if (!c || c->magic != NB_CTX_MAGIC || c->slot >= NB_OPEN_LIB_SLOTS)
+        return NB_LIB_E_ARG;
+    return g_lib_slots[c->slot].lib.why;
+}
+
+nb_lib_ctx *nb_open_lib(const nb_lib_desc *desc)
+{
+    unsigned i;
+    int rc;
+    struct nb_lib_ctx *c;
+    nb_lib_slot *s = 0;
+
+    g_last_err = NB_LIB_E_ARG;
+    if (!desc || !desc->name) return 0;
+    if (g_ctx_next >= NB_LIB_CTX_MAX) { g_last_err = NB_LIB_E_MEM; return 0; }
+    for (i = 0; i < NB_OPEN_LIB_SLOTS; ++i) {
+        if (!g_lib_slots[i].serial) { s = &g_lib_slots[i]; break; }
+    }
+    if (!s) { g_last_err = NB_LIB_E_MEM; return 0; }
+    rc = nb_lib_open_req(&s->lib, desc->name, desc->required);
+    if (rc != NB_LIB_OK) { g_last_err = rc; return 0; }
+
+    c = &g_lib_ctx[g_ctx_next++];
+    c->magic = NB_CTX_MAGIC;
+    c->serial = ++g_serial;
+    c->slot = i;
+    c->flags = desc->flags;
+    s->serial = c->serial;
+    s->flags = desc->flags;
+    g_last_err = NB_LIB_OK;
+    return c;
+}
+
+int nb_close_lib(nb_lib_ctx *c)
+{
+    nb_lib_slot *s;
+    int rc;
+
+    if (!c || c->magic != NB_CTX_MAGIC) return NB_LIB_E_ARG;
+    if (c->slot >= NB_OPEN_LIB_SLOTS) return NB_LIB_E_ARG;
+    s = &g_lib_slots[c->slot];
+    if (!s->serial || s->serial != c->serial) {
+        c->magic = 0;
+        return NB_LIB_E_STATE;
+    }
+    if (c->flags & NB_LIB_RESIDENT) {
+        /* 常驻服务不归应用关：句柄保持有效，便于继续调用 */
+        s->lib.why = NB_LIB_E_STATE;
+        return NB_LIB_E_STATE;
+    }
+    rc = nb_lib_close(&s->lib);
+    s->serial = 0;
+    s->flags = 0;
+    c->magic = 0;
+    return rc;
+}
+
+void *nb_lib_entry_checked(nb_lib_ctx *c, int index)
+{
+    nb_lib_slot *s;
+
+    if (!c || c->magic != NB_CTX_MAGIC) return 0;
+    if (c->slot >= NB_OPEN_LIB_SLOTS) return 0;
+    s = &g_lib_slots[c->slot];
+    if (!s->serial || s->serial != c->serial) return 0;
+    if (index < 0 || index >= s->lib.n_entries) return 0;
+    return (void *)(uintptr_t)s->lib.entry[index];
+}
+
+int nb_close_all_libs(void)
+{
+    unsigned i;
+    int n = 0;
+
+    /* 单调分配 -> 下标越大打开越晚；逆序关就是 LIFO（先关后开的依赖方） */
+    for (i = NB_LIB_CTX_MAX; i-- > 0; ) {
+        struct nb_lib_ctx *c = &g_lib_ctx[i];
+        if (c->magic != NB_CTX_MAGIC) continue;
+        if (c->flags & NB_LIB_RESIDENT) continue;
+        if (nb_close_lib(c) == NB_LIB_OK) ++n;
+    }
+    return n;
+}
+
 /* --- resources ---------------------------------------------------------
  *
  * Shared resources live in C:\nbres\<name>\<version>\<file>.  A resource
@@ -481,7 +645,7 @@ int nb_lib_close(nb_lib *lib)
 int nb_res_path(const char *name, unsigned required, const char *file,
                 char *out, unsigned cap)
 {
-    char ver[16];
+    char ver[24];
     char path[192];
     unsigned i = 0, j;
     const char *prefixes[3];

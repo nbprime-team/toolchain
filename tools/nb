@@ -131,7 +131,7 @@ case "$cmd" in
         ;;
 
     abi)
-        make -C "$ROOT" modules >/dev/null || die "模块构建失败"
+        modules >/dev/null || die "模块构建失败"
         "$PKG" diag abi "$ROOT"
         ;;
 

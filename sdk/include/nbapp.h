@@ -247,7 +247,8 @@ enum {
     NB_LIB_E_MEM = 7,
     NB_LIB_E_READ = 8,
     NB_LIB_E_RELOC = 9,
-    NB_LIB_E_MINOR = 10
+    NB_LIB_E_MINOR = 10,
+    NB_LIB_E_STATE = 11      /* 生命周期不对：已关闭、常驻库被要求关闭等 */
 };
 
 typedef struct nb_lib {
@@ -260,7 +261,13 @@ typedef struct nb_lib {
 } nb_lib;
 
 /* api_version = (major << 16) | minor。major 不同 = 拒绝；
- * minor 只能往后追加：模块 minor >= 调用方要求的 minor 即可用。 */
+ * 同一 major 里入口只追加：模块 minor >= 调用方要求的 minor 即可用。
+ * 设备上的版本目录用三段 MAJ.MIN.PATCH（见 nb-pkg/README.md）：
+ *   - 优先选**与 required 同一 MAJ.MIN** 的目录里 PATCH 最高的那份
+ *     （PATCH 是完全兼容修订，自动取最高）；
+ *   - 没有该 MAJ.MIN 时才回退到同 major 里更高的 MIN（这是部署时
+ *     `--allow-minor` 显式放行的结果，0.x 的 MIN 不参与回退）；
+ *   - 两段目录名（"1.4"）按 PATCH=0 识别，老的设备目录仍然可用。 */
 #define NBL_VER(major, minor) ((((unsigned)(major)) << 16) | \
                                ((unsigned)(minor) & 0xFFFFu))
 #define NBL_VER_MAJOR(v)      (((unsigned)(v) >> 16) & 0xFFFFu)
@@ -273,9 +280,58 @@ int  nb_lib_open_req(nb_lib *lib, const char *name, unsigned required);
 void *nb_lib_entry(const nb_lib *lib, int index);   /* 唯一入口 */
 int  nb_lib_close(nb_lib *lib);                     /* 零值结构上也安全 */
 
+/* ------------------------------------------------- 模块生命周期（1.0 起）
+ *
+ * 底层 nb_lib_* 的 open / close 和按 index 调用之间没有强制关系：忘了 open、
+ * close 之后再调、忘了 close，编译器都拦不住。应用应当用下面的句柄，并配合
+ * 版本化头文件（`include/<lib>/<M>.<m>/`）里的具名导出函数：
+ *
+ *     nb_lib_ctx *c = nb_open_lib(SC_LIB);   // 打开 + 版本闸门
+ *     sc_open(c, dict, size);                // 具名 wrapper，不碰下标
+ *     nb_close_lib(c);                       // 可省略：nb_main 返回时兜底
+ *
+ * 规则：
+ *   - 没有 nb_open_lib 就没有 ctx；具名导出函数第一个参数是 ctx，忘 open
+ *     过不了编译；
+ *   - close 之后旧 ctx 失效：nb_lib_entry_checked() 校验 magic/序号，返回 0，
+ *     wrapper 立刻报错，不会跳到已经还给 arena 的内存；
+ *   - 忘了 close 不会泄漏：nb_main() 返回后 SDK 按打开逆序关闭所有
+ *     APP_SCOPED 库（nb_close_all_libs()，应用一般不用自己调）；
+ *   - RESIDENT（常驻服务）不归应用关：nb_close_lib() 拒绝（NB_LIB_E_STATE），
+ *     退出兜底也会跳过它。常驻库的会话由 SDK 持有，应用拿到的只是只读句柄。
+ *
+ * 每次 open 消耗一个句柄槽（NB_LIB_CTX_MAX），close 不会回收槽位——这样
+ * 「关闭后的旧句柄」永远不会和下一次 open 的句柄重名。槽用尽返回 0。 */
+#define NB_LIB_APP_SCOPED 1u
+#define NB_LIB_RESIDENT   2u
+#define NB_LIB_CTX_MAX    16
+
+typedef struct nb_lib_desc {
+    const char *name;       /* 模块文件名，如 "superchinese.nbl" */
+    unsigned    required;   /* NBL_VER(MAJ, MIN)：精确 API 的最低保证 */
+    unsigned    flags;      /* NB_LIB_APP_SCOPED / NB_LIB_RESIDENT */
+} nb_lib_desc;
+
+typedef struct nb_lib_ctx nb_lib_ctx;   /* 不透明；句柄属于 SDK */
+
+/* 成功返回句柄；失败返回 0，原因用 nb_lib_last_error() 取。 */
+nb_lib_ctx *nb_open_lib(const nb_lib_desc *desc);
+/* NB_LIB_OK；ctx 无效返回 NB_LIB_E_ARG；常驻库返回 NB_LIB_E_STATE。 */
+int  nb_close_lib(nb_lib_ctx *c);
+/* 校验 ctx 仍有效、index 在模块入口表内，返回 open 时解析好的绝对地址；
+ * 任何一项不满足返回 0。 */
+void *nb_lib_entry_checked(nb_lib_ctx *c, int index);
+/* 该 ctx 最近一次失败原因（NB_LIB_E_*），成功/无错为 0；ctx 无效为 E_ARG。 */
+int  nb_lib_why(const nb_lib_ctx *c);
+/* 最近一次 nb_open_lib() 失败的原因（成功为 0）。 */
+int  nb_lib_last_error(void);
+/* 退出兜底：按打开逆序关闭所有 APP_SCOPED 库，跳过 RESIDENT；返回关闭个数。 */
+int  nb_close_all_libs(void);
+
 /* -------------------------------------------------------------- 资源
  * 共享资源在 C:\nbres\<name>\<version>\<file>；私有资源先在应用目录找
- * (<app>.hpappdir/<name>/<version>/)。required 语义同模块版本。 */
+ * (<app>.hpappdir/<name>/<version>/)。required 语义同模块版本：优先同
+ * MAJ.MIN 的最高 PATCH，没有才回退到更高的 MIN（0.x 不回退）。 */
 int  nb_res_path(const char *name, unsigned required, const char *file,
                  char *out, unsigned cap);
 void *nb_res_open(const char *name, unsigned required, const char *file,

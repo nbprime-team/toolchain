@@ -113,7 +113,7 @@ dir: $(NSO)
 	@cp -f $(SDK)/templates/hpapp/app.hpappnote $(DIR)/$(APP).hpappnote
 	@cp -f $(if $(ICON),$(ICON),$(SDK)/templates/hpapp/icon.png) $(DIR)/icon.png
 	@if [ -n "$(MODULES)" ]; then \
-	    $(PYTHON) $(SDK)/tools/nbdeps.py $(OUT)/deps.txt $(MODULES) || exit 1; \
+	    $(PYTHON) $(SDK)/tools/nbdeps.py $(OUT)/deps.txt --src $(SRCS) $(MODULES) || exit 1; \
 	fi
 	@if [ "$(BUNDLE_MODULES)" = "1" ]; then \
 	    for m in $(MODULES); do cp -f $$m $(DIR)/ || exit 1; done; \
