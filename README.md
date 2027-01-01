@@ -7,6 +7,10 @@ Nbprime 组织的**基础设施层**：为 HP Prime G1（ARM926EJ-S / ARMv5TEJ�
 提供**离线、可复现**的交叉编译环境，并以 `sdk/` 承载所有 Prime 用户程序的
 **C 核心库**。不承载业务代码。版本基线与校验和见 [VERSIONS.md](VERSIONS.md)。
 
+> 固件镜像（20250915 后门版，含/不含 Upsilon）在 Release：
+> [firmware-20250915](https://github.com/nbprime-team/toolchain/releases/tag/firmware-20250915)，
+> 说明见 [FIRMWARE.md](FIRMWARE.md)。
+
 ## 快速开始（开箱即用）
 
 ```bash
@@ -59,7 +63,7 @@ make host-check    # 主机（PC）工具链基线：宿主 gcc/make/python3/bin
 
 ```text
 toolchain/
-├── README.md / VERSIONS.md / WORKSPACE.md / UNAUDITED.md
+├── README.md / VERSIONS.md / WORKSPACE.md / FIRMWARE.md
 ├── VERSION                      # 平台版本
 ├── repos.txt                    # 组件清单（nb repos 自检）
 ├── Makefile                     # setup / verify / host-check / env / versions / clean-tools
