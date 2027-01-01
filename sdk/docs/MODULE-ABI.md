@@ -41,6 +41,11 @@ int rc = nb_lib_open_req(&lib, "nb-freetype.nbl", NBL_VER(1, 2));
 
 `nb_lib_open()` 等价于 `NBL_VER(NBL_ABI_MAJOR, 0)`，即"任意 1.x"。
 
+**包版本用三段 `MAJ.MIN.PATCH`（见 `nb-pkg/README.md` 与 `nb-package-index/LICENSE-POLICY.md`）**：
+`MAJ.MIN` 是上面的 ABI 版本；PATCH 是包修订（完全兼容的 bugfix/体积优化/哈希更新），
+不进入 `NBL_VER`。包管理器默认自动取同 `MAJ.MIN` 的最高 PATCH；
+更高 MIN 需 `deploy --allow-minor` 显式放行；MAJ 永不跨越。
+
 ## 3. 入口表就是 ABI
 
 入口**按索引**调用：`nb_lib_entry(lib, i)`。因此：
