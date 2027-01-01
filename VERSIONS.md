@@ -102,12 +102,11 @@ GCC 线程模型：`single`；LTO 压缩：`zlib`。
 3. 更新本文件的包版本、SHA256 与工具版本表；
 4. 若 GCC 主版本变化，同步更新 `scripts/setup-toolchain.sh` 中的
    `GCC_INTERNAL` 路径（当前为 `14.2.1`）；
-5. 通知 `prime-tcc/`、`app-collection/` 等下游工程复验构建。
+5. 通知 `nb-lang/`、`nb-package-index/`、`examples/` 等下游工程复验构建。
 
 ## 6. 主机（PC）工具链基线
 
-"PC 平台"在本仓库的定位是：**用宿主 gcc 编译同一份用户代码**（不链接运行，
-见 [../nb-lang/prime-tcc/API_ABI_CONTRACT.md](../nb-lang/prime-tcc/API_ABI_CONTRACT.md)）。
+"PC 平台"在本仓库的定位是：**用宿主 gcc 编译同一份用户代码**（不链接运行）。
 基线由 `make host-check`（`scripts/check-host.sh`）生成，实测值：
 
 | 工具 | 版本 / 取值 |

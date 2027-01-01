@@ -60,6 +60,10 @@ int rc = nb_lib_open_req(&lib, "nb-freetype.nbl", NBL_VER(1, 2));
 
 ## 3. 入口表就是 ABI
 
+应用层通过版本化头（`include/<lib>/<M>.<m>/`）里的具名 wrapper 调入口；wrapper 用
+`nb_lib_entry_checked()` 校验生命周期句柄，`nb_lib_entry()` 是底层接口。
+`nb_open_lib()` / `nb_close_lib()` 管理 lib 的生命周期（见 `nbapp.h`）。
+
 入口**按索引**调用：`nb_lib_entry(lib, i)`。因此：
 
 - 重排 `ENTRIES :=` 是 ABI 破坏——所有调用方仍在调同一个索引，落进另一个函数，
@@ -168,7 +172,7 @@ if (host->abi < NMD_HOST_ABI) return NMD_E_ABI;   /* 具名拒绝，不越界读
 名字与版本），打包时写成 `requires = <name>-<version>`，部署时自动补齐。要发
 私有库时 `BUNDLE_MODULES=1`，模块拷进应用目录，装载器会先找到它。
 
-后缀：应用映像 `.nbe`，模块 `.nbl`。`.nso` 是历史后缀，运行时两种都认，
+后缀：应用映像 `.nbe`，模块 `.nbl`（装载器也识别 `.nso`），
 新构建只产出 `.nbe`/`.nbl`。
 
 ## 8. 版本号怎么定

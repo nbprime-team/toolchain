@@ -63,7 +63,7 @@ make host-check    # 主机（PC）工具链基线：宿主 gcc/make/python3/bin
 
 ```text
 toolchain/
-├── README.md / VERSIONS.md / WORKSPACE.md / FIRMWARE.md
+├── README.md / VERSIONS.md / FIRMWARE.md
 ├── VERSION                      # 平台版本
 ├── repos.txt                    # 组件清单（nb repos 自检）
 ├── Makefile                     # setup / verify / host-check / env / versions / clean-tools
@@ -72,7 +72,7 @@ toolchain/
 │   ├── nbapp.mk                 #   应用（链接 → NBE 映像 → .hpappdir）
 │   ├── nbapp_main.py            #   装载器脚本模板
 │   ├── module.mk / module.ld    #   可装载模块（NBL2）
-│   └── app.mk / link.ld         #   hp_* 底层面的旧式工程
+│   └── app.mk / link.ld         #   hp_* 底层面的工程
 ├── tools/                       # 构建与门禁
 │   ├── nb                       #   工作区统一入口
 │   ├── nbverify.sh / nbrules.sh #   全量验证 / 静态规则
@@ -117,7 +117,7 @@ toolchain/
 ## SDK（`sdk/`）
 
 两个面：应用用 `nbapp`（`sdk/include/nbapp.h` + `src/nbapp/`），底层的 `hp_*` C 库
-供 TCC 运行时与旧移植使用。分层、模块清单与引用方式见 [sdk/README.md](sdk/README.md)。
+供 TCC 运行时与底层 `hp_*` 工程使用。分层、文件地图见 [sdk/README.md](sdk/README.md)。
 
 ## 典型使用
 
