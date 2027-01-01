@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
 #
 # fetch-debs.sh —— 开箱即用：从 apt 源获取工具链所需的 .deb
 #

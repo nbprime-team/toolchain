@@ -1,6 +1,6 @@
 # 固件 20250915（后门版）
 
-> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（未人工审查）**
+> ⚠️ **DeepSeek V4.1 Flash AI 生成 / 辅助创作（已人工审查）**
 
 Nbprime 用的 HP Prime G1 `20250915` 固件镜像**不放仓库**（33 MB ×2），放在
 **Release**：<https://github.com/nbprime-team/toolchain/releases/tag/firmware-20250915>

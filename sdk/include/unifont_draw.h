@@ -1,7 +1,7 @@
 /*
  * unifont_draw.h —— 用 GNU Unifont（ASCII 子集）绘制文本（app-collection 共享资源）
  *
- * ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+ * ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
  *
  * 数据由 fontgen.py 从 font/unifont-*.hex 生成（unifont_font.c/.h）；
  * 本文件只提供绘制与度量，供各应用共用（suika、cube3d）。

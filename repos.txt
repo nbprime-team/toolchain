@@ -9,17 +9,18 @@
 #   new  新建仓库：还没有 origin，首次推送时用这里的地址
 #
 # `./nb repos` 按这张表自检：目录存在、是 git 仓库、origin 一致、无未提交改动。
-toolchain            https://github.com/nbprime-team/toolchain.git       package-format   -    交叉工具链、SDK、构建模板、构建门禁
-primeshim            https://github.com/nbprime-team/primeshim.git       main             -    真固件模拟器（含 nbrun.py）
-nb-pkg               https://github.com/nbprime-team/nb-pkg.git          main             -    包管理器（可单独 clone）
-nb-package-index     https://github.com/nbprime-team/nb-package-index.git package-format  -    包索引与载荷
-nb-freetype          https://github.com/nbprime-team/nb-freetype.git     main             new  FreeType 渲染器模块
-nb-lang              https://github.com/nbprime-team/nb-lang.git         main             new  Lua/TCC 收拢点
-nb-markdown          https://github.com/nbprime-team/nb-markdown.git     main             -    nmarkdown 引擎移植
-nb-code              https://github.com/nbprime-team/nb-code.git         primeshim-bringup -  代码编辑器
-nb-manager           https://github.com/nbprime-team/nb-manager.git      package-format   -    文件管理器
-nb-lang/prime-tcc    https://github.com/nbprime-team/prime-tcc           package-format   -    片上 C 编译器
-nb-lang/prime-lua    https://github.com/nbprime-team/prime-lua.git       package-format   -    Lua 5.4.7
-docs                 https://github.com/nbprime-team/docs.git            emulator-guide   ro   人类所有，AI 只读
-.github              https://github.com/nbprime-team/.github             main             ro   组织 profile，AI 只读
-legacy               https://github.com/nbprime-team/legacy.git          main             ro   只读归档
+toolchain            https://github.com/nbprime-team/toolchain.git        main             -    交叉工具链、SDK、构建模板、构建门禁
+primeshim            https://github.com/nbprime-team/primeshim.git        main             -    真固件模拟器（含 nbrun.py）
+nb-pkg               https://github.com/nbprime-team/nb-pkg.git           main             -    包管理器（可单独 clone）
+nb-package-index     https://github.com/nbprime-team/nb-package-index.git main             -    包索引与载荷
+nb-freetype          https://github.com/nbprime-team/nb-freetype.git      main             -    FreeType 渲染器模块
+nb-lang              https://github.com/nbprime-team/nb-lang.git          main             -    Lua/TCC 收拢点
+nb-markdown          https://github.com/nbprime-team/nb-markdown.git      main             -    nmarkdown 引擎移植
+nb-code              https://github.com/nbprime-team/nb-code.git          main             -    代码编辑器
+nb-sanguosha         https://github.com/nbprime-team/nb-sanguosha.git     main             -    三国杀（GPLv3；载荷在自身 Release）
+nb-manager           https://github.com/nbprime-team/nb-manager.git       main             -    文件管理器
+nb-lang/prime-tcc    https://github.com/nbprime-team/prime-tcc            package-format   -    片上 C 编译器
+nb-lang/prime-lua    https://github.com/nbprime-team/prime-lua.git        package-format   -    Lua 5.4.7
+docs                 https://github.com/nbprime-team/docs.git             main             ro   人类所有，AI 只读
+.github              https://github.com/nbprime-team/.github              main             ro   组织 profile，AI 只读
+legacy               https://github.com/nbprime-team/legacy.git           main             ro   只读归档

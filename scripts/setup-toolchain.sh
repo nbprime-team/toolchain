@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
 #
 # setup-toolchain.sh —— 从仓库内 .deb 重建本地 ARM 交叉工具链
 #
@@ -136,7 +136,7 @@ if [ "$DO_TOOLS" = 1 ]; then
     local name="$1" real="$2"
     cat > "$TOOLS/$name" <<EOF
 #!/bin/sh
-# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
 # 由 scripts/setup-toolchain.sh 生成，请勿手工编辑。
 # 包装 $real，补齐本地解包工具链缺失的搜索路径。
 set -e

@@ -1,4 +1,4 @@
-# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
 #
 # sdk/unifont.mk —— unifont 运行库的公共构建片段（SDK 侧）。
 #

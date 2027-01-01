@@ -1,4 +1,4 @@
-# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
 #
 # toolchain/Makefile —— 本地 ARM 交叉工具链的统一入口
 #

@@ -1,4 +1,4 @@
-# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
 #
 # toolchain/templates/app.mk —— app-collection 应用 Makefile 的公共片段（唯一来源）。
 #

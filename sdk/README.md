@@ -1,6 +1,6 @@
 # toolchain/sdk —— Prime 用户程序 SDK
 
-> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）**
+> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）**
 
 工作区内 C 核心库的**唯一权威源**：应用、模块、TCC 运行时都引用本目录，不各自保留副本。
 应用开发速查见 [`../GUIDE.md`](../GUIDE.md)；API 以 [`include/nbapp.h`](include/nbapp.h) 为准。

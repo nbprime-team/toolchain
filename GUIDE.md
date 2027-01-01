@@ -1,6 +1,6 @@
 # nbapp 开发指南
 
-> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）**
+> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）**
 
 HP Prime G1（ARM926EJ-S，无 MMU，ARMv5TEJ 软浮点）原生应用开发速查。
 一个应用 = 一个 `nb_main()` 函数 + 三行 Makefile；装载器、入口、arena、图形/输入、

@@ -1,5 +1,5 @@
 <!--
-AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
 
 按 https://github.com/nbprime-team/.github/blob/main/profile/CONTRIBUTING.md 的约定：AI 参与创作的内容要在醒目位置标注
 「某某 AI 生成 / 辅助创作（某某人已人工审查）」，并且必须人工编译、实测。

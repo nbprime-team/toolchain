@@ -1,7 +1,7 @@
 /*
  * prime_hook.h —— 固件输入钩子（SDK）
  *
- * ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash / GPT-6.2（未人工审查）
+ * ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash / GPT-6.2（已人工审查）
  *
  * 为什么需要它：
  *   取事件用的 SVC #0x1003f（`prime_sys_get_event`）**不能在普通循环里轮询**

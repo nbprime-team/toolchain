@@ -1,7 +1,7 @@
 /*
  * unifont_draw.c —— 用 GNU Unifont（ASCII 子集）绘制文本（app-collection 共享资源）
  *
- * ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+ * ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
  *
  * 实现取自 suika_prime.c 的 draw_char/draw_text/text_width，泛化为"自带裁剪
  * 的帧缓冲绘制"，使各应用（suika、cube3d）共用同一份代码。

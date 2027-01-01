@@ -1,7 +1,7 @@
 /*
  * prime_hook.c —— 固件输入钩子（SDK）
  *
- * ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash / GPT-6.2（未人工审查）
+ * ⚠️ AI 生成 / 辅助创作：DeepSeek V4.1 Flash / GPT-6.2（已人工审查）
  *
  * 机制与 PureDOOM install_input_hack() 同构：把固件 get_event 槽换成两字
  * trampoline（ldr pc,[pc,#-4] + **用户回调地址**）。固件每次分发事件都会

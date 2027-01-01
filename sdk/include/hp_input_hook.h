@@ -1,4 +1,4 @@
-/* AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+/* AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）
  *
  * hp_input_hook.h —— 路线 A（MicroPython/调试接口）的标准输入组件。
  *
